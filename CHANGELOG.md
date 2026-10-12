@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Refresh compatible locked dependencies, including the audio analysis, catalog, optional AI adapter, and development toolchains.
+
 ## [0.7.1] - 2026-08-26
 
 ### Added
