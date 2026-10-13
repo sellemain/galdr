@@ -194,6 +194,11 @@ Published listening experiences show how measured audio evidence becomes grounde
   - [Tchaikovsky - Serenade for Strings, Elegie](https://sellemain.com/listen/pyotr-ilyich-tchaikovsky-serenade-for-strings-elegie)
   - [Arvo Part - Spiegel im Spiegel](https://sellemain.com/listen/arvo-part-spiegel-im-spiegel)
 
+Synchronized examples for the same Nightwish / Henk Poort performance:
+
+- [Read-along SYNC](https://sellemain.com/listen/nightwish-the-phantom-of-the-opera-ft-henk-poort-live-sync) follows the reading alongside the performance.
+- [Sound SYNC](https://sellemain.com/listen/nightwish-the-phantom-of-the-opera-ft-henk-poort-live-sound-sync) follows the sound-focused reading alongside that performance.
+
 Browse more published listening experiences: <https://sellemain.com/listen>.
 
 ## Reading the data correctly

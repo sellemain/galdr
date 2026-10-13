@@ -5,10 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased] (0.7.2 source candidate)
+
+This entry describes source preparation; the 0.7.2 package, skill, and container artifacts have not been published.
 
 ### Changed
 - Refresh compatible locked dependencies, including the audio analysis, catalog, optional AI adapter, and development toolchains.
+- Update package and skill version metadata to 0.7.2 and link the existing synchronized listening examples from the README.
+
+### Fixed
+- Align the skill's license metadata with the project's MIT license and include the MIT notice in the distributable skill bundle.
 
 ## [0.7.1] - 2026-08-26
 
