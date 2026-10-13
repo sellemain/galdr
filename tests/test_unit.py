@@ -968,15 +968,30 @@ class TestAssemblePrompt:
         assert "Protect major form turns" in prompt
         assert "late groove turn" in prompt
         assert "private transition map" in prompt
-        assert "Do not use a fixed lyric quota" in prompt
+        assert "Do not use a rigid lyric quota" in prompt
+        assert "default to one to three short exact anchors" in prompt
+        assert "publication-safety ceiling of four exact quote spans and 35 quoted words" in prompt
+        assert "body lock" in prompt
+        assert "Keep an audible cause nearby" in prompt
+        assert "do not build consecutive paragraphs from the same internal vocabulary" in prompt
+        assert "A label is not proof of the public claim" in prompt
         assert "Treat lyrics as sung words, not supplied text" in prompt
         assert "Write as if the words arrive through the performance" in prompt
         assert "A lyric timestamp is the start of a sung line or phrase" in prompt
         assert "Failure case: do not make up exact entrances for words" in prompt
-        assert "Galdr stream/event timestamps are authoritative for sound and structure" in prompt
+        assert (
+            "Source-bound Galdr stream/event timestamps are the primary measured clock for sound and structure"
+            in prompt
+        )
+        assert "not a substitute for exact-source review when evidence conflicts" in prompt
         assert "provider-timed, manual, verified" in prompt
         assert "primary clock for lyric, vocal, verse, chorus" in prompt
-        assert "Use Galdr/audio-state timestamps freely" in prompt
+        assert (
+            "Use source-bound Galdr/audio-state timestamps for instrumental, groove, bass" in prompt
+        )
+        assert (
+            "Sampled or imported hearing-stream timestamps are neighborhoods to inspect" in prompt
+        )
         assert "Treat timestamps as **orientation markers**, not beat-by-beat labels" in prompt
         assert "include **2–4 explicit timestamps**" in prompt
         assert "each timestamp must sit beside a concrete audible cause" in prompt
@@ -1035,7 +1050,8 @@ class TestAssemblePrompt:
         assert "shortest complete walk" in prompt
         assert "Do not compress the song's governing sequence" in prompt
         assert "A list of names is not coverage" in prompt
-        assert "This is a default, not a ceiling" in prompt
+        assert "Around 350 words is a soft floor, not a requirement to pad" in prompt
+        assert "longer tracks and genuinely eventful governing sequences may earn more" in prompt
         assert (
             "Write from the listening, not from the role of an agent completing an assignment"
             in prompt
@@ -1048,7 +1064,8 @@ class TestAssemblePrompt:
         assert "read-along pages, not synchronized voice cues" in prompt
         assert "Avoid habitual audience directions" in prompt
         assert "closest broad lens to sitting beside someone for the whole song" in prompt
-        assert "Do not assume the lyric and music are doing the same thing" in prompt
+        assert "Do not assume lyric and music are doing the same thing" in prompt
+        assert "Name a lyric/music relationship only when a specific audible interaction" in prompt
         assert "make one silent editorial pass" in prompt
         assert "three most useful things" in prompt
         assert "Write in the publication's public voice" in prompt
@@ -1076,7 +1093,9 @@ class TestAssemblePrompt:
 
         assert "ARC Prompt Family Base" not in prompt
         assert "Structure Lens" in prompt
-        assert "compact track anatomy" in prompt
+        assert "compact public track anatomy" in prompt
+        assert "This is the form map, not another sound essay" in prompt
+        assert "Output only the map" in prompt
         assert "privately reconcile every available timing surface" in prompt
         assert "Galdr stream events and structural events" in prompt
         assert "reliable aligned lyric or caption timings" in prompt
@@ -1100,7 +1119,8 @@ class TestAssemblePrompt:
         assert "Headings and bullets are explicitly allowed here" in prompt
         assert "Every section heading must begin with a source-bound timestamp or range" in prompt
         assert "do not emit an untimestamped section heading" in prompt
-        assert "hearing-stream evidence may confirm an entrance" in prompt
+        assert "hearing-stream evidence may suggest or confirm an entrance" in prompt
+        assert "sampled timestamps are neighborhoods rather than automatic onsets" in prompt
         assert "do not use headings or bullets" not in prompt
 
     def test_arc_family_sound_lens_renders_shape_first_instructions(self):
@@ -1124,7 +1144,8 @@ class TestAssemblePrompt:
         assert "Sound Lens" in prompt
         assert "moving physical shape" in prompt
         assert "Architecture is one possible metaphor" in prompt
-        assert "use them only when they clarify a heard event" in prompt
+        assert "Select the details that change how the recording can be heard" in prompt
+        assert "every sentence must be traceable to the recording's shape" in prompt
         assert "Do not use later arrivals" in prompt
         assert "Do not turn the sound walk into a repeated timestamp layout" in prompt
         assert "Sound-first does not mean proving one audible state three times" in prompt
@@ -1195,7 +1216,7 @@ class TestAssemblePrompt:
         assert "one governing claim" in prompt
         assert "Shape: usually 4 to 7 paragraphs" not in prompt
 
-    def test_arc_family_prompts_avoid_public_banned_body_lock_language(self):
+    def test_arc_family_named_concepts_require_audible_cause_and_varied_language(self):
         analysis = {
             "report": {
                 "duration_seconds": 180.0,
@@ -1224,9 +1245,19 @@ class TestAssemblePrompt:
             prompt = self.fn(analysis, mode="full", template="arc-family", lens=lens)
 
             assert "body-lock" not in prompt
-            assert "body lock" not in prompt.lower()
             assert "mass lock" not in prompt
             assert "Primary contract: lock" not in prompt
+            if lens in {"default", "sound", "dance", "lyrics-study", "classical", "ritual"}:
+                assert "body lock" in prompt
+                assert "may appear when they are the clearest exact description" in prompt
+                assert "Keep the audible cause nearby" in prompt
+                assert "Repetition is the failure, not use" in prompt
+                assert "Distinguish a named concept from raw detector output" in prompt
+            elif lens == "structure":
+                assert "body lock" in prompt
+                assert "the audible cause is nearby" in prompt
+                assert "Do not copy snake-case event labels" in prompt
+                assert "repeated abstract vocabulary" in prompt
 
     def test_arc_family_lens_alias_selects_lens(self):
         analysis = {
@@ -1275,7 +1306,8 @@ class TestAssemblePrompt:
         assert "ARC Prompt Family Base" in prompt
         assert "Ritual Lens" in prompt
         assert "Tell the truth of the experience as strongly as you can" in prompt
-        assert "safe exploratory chamber" in prompt
+        assert "Build the exploratory ritual analysis privately" in prompt
+        assert "publish only the restrained reading that survives the qualification test" in prompt
         assert "Use exact ritual names when the experience earns them" in prompt
         assert "Then prove the name" in prompt
         assert "recurrence, phrase extension, harmonic delay" in prompt
@@ -1291,10 +1323,14 @@ class TestAssemblePrompt:
         assert "strongest reason this may instead be atmosphere" in prompt
         assert "Do not retell the entire sound arc in ceremonial vocabulary" in prompt
         assert "could be relabeled as a default listening experience" in prompt
-        assert "map each one privately" in prompt
-        assert "Do not collapse an enacted sequence into a list of subjects" in prompt
+        assert "map them privately before deciding what the public reading needs" in prompt
+        assert "Group operations that perform the same public function" in prompt
+        assert "The public reading is not a ritual manual or a catalogue of every station" in prompt
         assert "Ritual follows how the procedure is performed" in prompt
-        assert "do not omit distinct ritual acts" in prompt
+        assert (
+            "Separate them only when the requested action, danger, participant's role, or transformation materially changes"
+            in prompt
+        )
         assert "the danger or condition being named" in prompt
         assert "A translated sequence is not yet a ritual reading" in prompt
         assert "Keep the ritual grammar, counter-reading, and qualification test private" in prompt
