@@ -84,6 +84,8 @@ Display name: **Surface balance**. Where the track's weight sits between sustain
 
 Implementation evidence: harmonic/percussive source separation energy, smoothed at the perception-stream hop. Very low total energy is treated as neutral rather than forcing a false surface-balance claim.
 
+The perception stream and ARC use signed `surface_balance` (-1 harmonic, 0 balanced, +1 percussive). The full-track report retains its historical `surface_balance` field as the unsigned percussive fraction P/(P+H) for old readers. New reports add `percussive_fraction` and `surface_balance_signed`, plus `surface_balance_semantics: percussive_fraction_legacy_v1`; catalog entries preserve the legacy value and expose the signed field separately. Body and Weight still use the unsigned fraction internally. Local stream estimates and full-track weights need not have the same value.
+
 Deep negative values often feel like voice, drone, strings, choir, or tonal atmosphere taking over the room. Strong positive values feel like strike, groove, attack, or drum-forward physicality. The deepest negative values typically occur when only a single voice remains.
 
 ---
@@ -206,7 +208,7 @@ Display name: **Weight arc**. The track divided into segments with mean and peak
 | `pitch_grid` | Chroma concentration in equal-tempered pitch classes | How centered or outside-the-grid the pitch world feels |
 | `interval_coherence` | Chroma interval relationships weighted by energy | How easily pitch classes organize into stable relations |
 | `harmonic_pull` | Tonnetz velocity | How much the harmonic field pulls or turns |
-| `chroma_motion` | Cosine distance between adjacent chroma frames | How quickly harmonic color changes |
+| `chroma_motion` | Windowed mean adjacent smoothed-chroma cosine distance, absolute scale | How much pitch-class color changes per adjacent analysis frame |
 | `tonal_anchor` | Dominance of detected tonic pitch class | How anchored the local key center feels |
 | `overtone_fit` | Overtone partial alignment around detected fundamentals | How fused or inharmonic the sound itself feels |
 | `overtone_density` | Upper-partial energy | How dense or bright the overtone surface is |
@@ -304,3 +306,10 @@ The ending is not a fall. It is a series of departures and returns where the dep
 **What is this music doing to the listener, and how does the music accomplish that?**
 
 The metrics are evidence. The answer is a description of attention, body, and time.
+
+
+### Metric compatibility (0.7.2 source candidate)
+
+`chroma_motion` is the windowed mean of adjacent smoothed-chroma cosine distances. It is **not** divided by the track maximum. Empty vectors and transitions into/out of silence contribute zero; only a dimension-scaled floating-point roundoff bound for the dot/norm/division calculation is suppressed. The local window and hop remain `CHROMA_FLUX_WINDOW_SEC` and `CHROMA_FLUX_HOP_SEC`; the metric measures adjacent-frame displacement averaged over that window, not chord changes per second. Serialized motion values use six decimal places so the small movement in the documented audio controls remains visible; values below that reporting precision still round to zero. Harmony summaries and each stream entry carry `chroma_motion_semantics: absolute_cosine_distance_v1`. Older untagged values were track-max normalized and cannot be compared or ranked with this scale; re-analyze to migrate.
+
+Pressure summary percentages now count the stream `pressure_state` labels over **active, classified** frames only. Frames with a silence state or either silence flag, and unknown states, are excluded from the denominator; if none remain, all three shares are 0%. Old unlabeled stream frames can be classified with the current state thresholds when rebuilding a summary, but old saved summaries/catalog percentages are retained and treated as legacy threshold shares. New summaries carry `pressure_summary_semantics: stream_labels_active_v1`. ARC spans are a separate, coarser classifier: it uses pressure at or beyond ±0.22 (stream states use strict ±0.3), also considers other listener-state dimensions, and coalesces short spans. ARC labels need not reproduce the per-hop shares. Its text and packet provenance distinguish old and new summary scales.

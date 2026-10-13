@@ -862,9 +862,15 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         lines.append(f"\n{display_name('attention')}: {attention:.3f} (listener engagement, 0–1)")
         lines.append(f"{display_name('pattern')}: {pattern:.3f} (predictability/hold, 0–1)")
         lines.append(f"{display_name('pulse')}: {pulse:.3f} (metronomic regularity)")
+        pressure_semantics = (
+            "active stream-state shares; silence/unknown excluded"
+            if summary.get("pressure_summary_semantics") == "stream_labels_active_v1"
+            else "legacy pressure thresholds; includes silence"
+        )
         lines.append(
             f"{display_name('pressure')}: {pressure_building:.1f}% pressure building / "
-            f"{pressure_releasing:.1f}% releasing / {pressure_sustaining:.1f}% sustaining"
+            f"{pressure_releasing:.1f}% releasing / {pressure_sustaining:.1f}% sustaining "
+            f"({pressure_semantics})"
         )
         if summary.get("integrated_lufs") is not None:
             silence_pct = summary.get("loudness_silence_pct", 0)
@@ -1004,7 +1010,17 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         if tonal_anchor is not None:
             lines.append(f"{display_name('tonal_anchor')}: {tonal_anchor:.3f}")
         if chroma_motion is not None:
-            lines.append(f"{display_name('chroma_motion')}: {chroma_motion:.3f}")
+            motion_semantics = (
+                "absolute adjacent-frame cosine distance"
+                if harmony.get("chroma_motion_semantics") == "absolute_cosine_distance_v1"
+                else "legacy track-relative scale"
+            )
+            motion_value = (
+                f"{chroma_motion:.6f}"
+                if harmony.get("chroma_motion_semantics") == "absolute_cosine_distance_v1"
+                else f"{chroma_motion:.3f}"
+            )
+            lines.append(f"{display_name('chroma_motion')}: {motion_value} ({motion_semantics})")
 
     # Melody surface: mean_foreground_line is a pitch-extraction confidence
     # signal, not proof of voice.  Do not present vocal/contour authority here.

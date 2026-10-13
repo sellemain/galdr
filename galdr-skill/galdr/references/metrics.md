@@ -63,6 +63,8 @@ High pulse + complex time signature (5/8, 7/8) = metric complexity is orthogonal
 
 **How it is calculated:** harmonic/percussive source separation energy, smoothed into the perception stream. Very low total energy is treated as neutral so silence does not pretend to have a surface-balance claim.
 
+The stream and ARC use the signed convention. Full-track report and old catalog `surface_balance` remain the historical unsigned percussive fraction; new reports/catalog entries expose `percussive_fraction` and `surface_balance_signed` explicitly. Do not interpret the legacy report fraction as signed. Body and Weight still consume the unsigned fraction.
+
 `surface_evidence` carries the local evidence behind the reading: roughness, noise density, transient attack, sustain/drone, band pressure, surface motion, punch, band weights, and brightness tilt.
 
 | Value | Meaning |
@@ -145,10 +147,10 @@ Catalog note: the highest cataloged tension in the local reference set is 0.421.
 
 ## Chroma motion (`mean_chroma_motion`)
 
-**Range:** 0.0–1.0
-**What it is:** How quickly the harmonic color changes from one moment to the next. High values mean the harmonic surface is restless or actively turning; low values mean the color is steady, droning, or slowly evolving.
+**Range:** 0.0–1.0 for nonnegative chroma vectors (usually much smaller after window averaging); this is an absolute distance, not a track-normalized score
+**What it is:** How much the harmonic color changes from one moment to the next. High values mean the harmonic surface is restless or actively turning; low values mean the color is steady, droning, or slowly evolving.
 
-**How it is calculated:** cosine distance between adjacent smoothed chroma frames, averaged in a local window and normalized.
+**How it is calculated:** absolute cosine distance between adjacent smoothed chroma frames, averaged in a local window without track-max normalization. Empty/silent vectors produce zero motion. New outputs carry `chroma_motion_semantics: absolute_cosine_distance_v1`; old untagged normalized values are not comparable.
 
 ---
 
@@ -283,3 +285,5 @@ Each break has: `timestamp`, `intensity` (0–1), `beat` / `spectral` / `energy`
 - Clustered at end (final 10%) = planned release
 - Distributed across track = varied, episodic structure
 - Single large break = pivot point; track has two halves
+
+Pressure summary percentages count active, classified `pressure_state` labels; silence states/flags and unknown are excluded, and a fully silent stream gives three zeros. The `pressure_summary_semantics: stream_labels_active_v1` tag distinguishes them from old untagged threshold percentages. ARC pressure spans use a separate coarser classifier and may differ.

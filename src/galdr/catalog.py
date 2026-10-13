@@ -139,6 +139,7 @@ class CatalogState:
                     "pressure_building_pct": s.get("pressure_building_pct"),
                     "pressure_releasing_pct": s.get("pressure_releasing_pct"),
                     "pressure_sustaining_pct": s.get("pressure_sustaining_pct"),
+                    "pressure_summary_semantics": s.get("pressure_summary_semantics"),
                 }
             )
 
@@ -149,6 +150,7 @@ class CatalogState:
                     "mean_interval_coherence": harmony.get("mean_interval_coherence"),
                     "mean_harmonic_pull": harmony.get("mean_harmonic_pull"),
                     "mean_chroma_motion": harmony.get("mean_chroma_motion"),
+                    "chroma_motion_semantics": harmony.get("chroma_motion_semantics"),
                     "mean_tonal_anchor": harmony.get("mean_tonal_anchor"),
                     "mean_major_minor": harmony.get("mean_major_minor"),
                     "detected_key": harmony.get("detected_key"),
@@ -188,6 +190,9 @@ class CatalogState:
                     "body": report.get("body"),
                     "weight": report.get("weight"),
                     "surface_balance": report.get("surface_balance"),
+                    "percussive_fraction": report.get("percussive_fraction"),
+                    "surface_balance_signed": report.get("surface_balance_signed"),
+                    "surface_balance_semantics": report.get("surface_balance_semantics"),
                     "spectral_centroid_mean_hz": report.get("spectral_centroid_mean_hz"),
                 }
             )
@@ -208,17 +213,29 @@ class CatalogState:
             values = [
                 t[key]
                 for t in self.tracks.values()
-                if key in t and t[key] is not None and isinstance(t[key], (int, float))
+                if key in t
+                and t[key] is not None
+                and isinstance(t[key], (int, float))
+                and (
+                    key != "mean_chroma_motion"
+                    or t.get("chroma_motion_semantics") == "absolute_cosine_distance_v1"
+                )
+                and (
+                    not key.startswith("pressure_")
+                    or not key.endswith("_pct")
+                    or t.get("pressure_summary_semantics") == "stream_labels_active_v1"
+                )
             ]
             if len(values) < 2:
                 continue
             arr = np.array(values)
+            digits = 8 if key == "mean_chroma_motion" else 4
             self.stats[key] = {
-                "mean": round(float(np.mean(arr)), 4),
-                "std": round(float(np.std(arr)), 4),
-                "min": round(float(np.min(arr)), 4),
-                "max": round(float(np.max(arr)), 4),
-                "median": round(float(np.median(arr)), 4),
+                "mean": round(float(np.mean(arr)), digits),
+                "std": round(float(np.std(arr)), digits),
+                "min": round(float(np.min(arr)), digits),
+                "max": round(float(np.max(arr)), digits),
+                "median": round(float(np.median(arr)), digits),
                 "count": len(values),
                 "values": values,  # kept in memory, not saved
             }
@@ -236,7 +253,7 @@ class CatalogState:
         z_score = (value - s["mean"]) / s["std"] if s["std"] > 0 else 0.0
 
         return {
-            "value": round(value, 4),
+            "value": round(value, 6 if metric == "mean_chroma_motion" else 4),
             "rank": rank,
             "of": n,
             "percentile": round((rank - 1) / max(1, n - 1) * 100, 1),
@@ -252,15 +269,26 @@ class CatalogState:
         entries = [
             (name, t[metric])
             for name, t in self.tracks.items()
-            if metric in t and t[metric] is not None
+            if metric in t
+            and t[metric] is not None
+            and (
+                metric != "mean_chroma_motion"
+                or t.get("chroma_motion_semantics") == "absolute_cosine_distance_v1"
+            )
+            and (
+                not metric.startswith("pressure_")
+                or not metric.endswith("_pct")
+                or t.get("pressure_summary_semantics") == "stream_labels_active_v1"
+            )
         ]
         if not entries:
             return {"lowest": [], "highest": []}
 
         sorted_asc = sorted(entries, key=lambda x: x[1])
+        digits = 6 if metric == "mean_chroma_motion" else 4
         return {
-            "lowest": [(name, round(val, 4)) for name, val in sorted_asc[:n]],
-            "highest": [(name, round(val, 4)) for name, val in sorted_asc[-n:][::-1]],
+            "lowest": [(name, round(val, digits)) for name, val in sorted_asc[:n]],
+            "highest": [(name, round(val, digits)) for name, val in sorted_asc[-n:][::-1]],
         }
 
     def summary_card(self, track_name):
@@ -312,11 +340,6 @@ class CatalogState:
                 "higher = stronger hold from weight, drag, or suspended sway",
             ),
             (
-                "surface_balance",
-                display_name("surface_balance"),
-                "negative = harmonic weight, positive = percussive weight",
-            ),
-            (
                 "mean_harmonic_pull",
                 display_name("harmonic_pull"),
                 "higher = more harmonic pull, motion, or refusal to settle",
@@ -328,16 +351,52 @@ class CatalogState:
             ),
         ]
 
+        # Legacy catalog surface_balance is a fraction by schema, not by
+        # inspecting its numeric range. Show its signed equivalent without
+        # rewriting the persisted value or ranking mixed schemas.
+        surface_label = display_name("surface_balance")
+        signed = t.get("surface_balance_signed")
+        if signed is None and t.get("surface_balance") is not None:
+            signed = 2 * t["surface_balance"] - 1
+            lines.append(
+                f"  {surface_label}: {signed:.3f} (derived from legacy percussive fraction)"
+            )
+        elif signed is not None:
+            lines.append(
+                f"  {surface_label}: {signed:.3f} -- negative harmonic, positive percussive"
+            )
+
         for metric, label, desc in key_metrics:
+            if (
+                metric == "mean_chroma_motion"
+                and t.get("chroma_motion_semantics") != "absolute_cosine_distance_v1"
+            ):
+                if t.get(metric) is not None:
+                    lines.append(
+                        f"  {label}: {t[metric]:.3f} (legacy relative; not comparable to current absolute scale)"
+                    )
+                continue
             if metric in t and t[metric] is not None:
+                display_value = (
+                    f"{t[metric]:.6f}" if metric == "mean_chroma_motion" else f"{t[metric]:.3f}"
+                )
+                if (
+                    metric.startswith("pressure_")
+                    and metric.endswith("_pct")
+                    and t.get("pressure_summary_semantics") != "stream_labels_active_v1"
+                ):
+                    lines.append(
+                        f"  {label}: {t[metric]:.3f} (legacy threshold share; not comparable to active state shares)"
+                    )
+                    continue
                 r = self.rank(metric, t[metric])
                 if r:
                     lines.append(
-                        f"  {label}: {t[metric]:.3f} "
+                        f"  {label}: {display_value} "
                         f"(rank {r['rank']}/{r['of']}, z={r['z_score']:+.1f}) -- {desc}"
                     )
                 else:
-                    lines.append(f"  {label}: {t[metric]:.3f} -- {desc}")
+                    lines.append(f"  {label}: {display_value} -- {desc}")
 
         return "\n".join(lines)
 

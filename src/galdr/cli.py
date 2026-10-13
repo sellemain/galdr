@@ -354,6 +354,9 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
 
     if "report" in results:
         r = results["report"]
+        surface_signed = r.get("surface_balance_signed")
+        if surface_signed is None and r.get("surface_balance") is not None:
+            surface_signed = round(2 * r["surface_balance"] - 1, 3)
         print(
             f"  Duration: {r.get('duration_seconds', '?')}s | "
             f"Felt pulse: {r.get('felt_pulse_bpm', '?')} BPM | "
@@ -362,7 +365,7 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
             f"({r.get('body_state', '?')}) | "
             f"Weight: {r.get('weight', '?')} "
             f"({r.get('weight_state', '?')}) | "
-            f"Surface balance: {r.get('surface_balance', '?')}"
+            f"Surface balance (-harmonic/+percussive): {surface_signed if surface_signed is not None else '?'}"
         )
 
     if "perception" in results:
@@ -384,7 +387,8 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
         print(
             f"  Harmonic pull: {h.get('mean_harmonic_pull', '?')} | "
             f"Tonal anchor: {h.get('mean_tonal_anchor', '?')} | "
-            f"Chroma motion: {h.get('mean_chroma_motion', '?')}"
+            f"Chroma motion: {h.get('mean_chroma_motion', '?')} "
+            f"({'absolute cosine distance' if h.get('chroma_motion_semantics') == 'absolute_cosine_distance_v1' else 'legacy relative scale'})"
         )
 
     if "melody" in results:

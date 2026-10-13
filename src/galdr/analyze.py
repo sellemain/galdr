@@ -390,7 +390,14 @@ def compute_track_features(y: np.ndarray, sr: int, track_name: str) -> dict:
             if pulse > 0.5
             else "free/rubato"
         ),
-        "surface_balance": round(perc_ratio, 3),  # 0=all harmonic, 1=all percussive
+        # Preserve the report field for old readers; it has always been a
+        # percussive fraction, unlike the signed stream/ARC convention.
+        "surface_balance": round(perc_ratio, 3),
+        "percussive_fraction": round(perc_ratio, 3),
+        "surface_balance_signed": round(2 * perc_ratio - 1, 3)
+        if (perc_energy + harm_energy) > 0
+        else 0.0,
+        "surface_balance_semantics": "percussive_fraction_legacy_v1",
         "harmonic_weight": round(harm_energy, 6),
         "percussive_weight": round(perc_energy, 6),
         "character": (
