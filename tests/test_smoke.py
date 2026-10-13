@@ -69,11 +69,12 @@ def test_import_cli():
     assert callable(main)
 
 
-def test_catalog_default_dir():
-    """CatalogState defaults to ~/.galdr/ for state storage."""
+def test_catalog_default_dir(monkeypatch):
+    """CatalogState defaults to ~/.galdr/ when no override is set."""
     from galdr.catalog import CatalogState, _default_catalog_dir
     from pathlib import Path
 
+    monkeypatch.delenv("GALDR_CATALOG_DIR", raising=False)
     cat = CatalogState()
     expected = Path.home() / ".galdr" / "catalog_state.json"
     assert cat.state_path == expected

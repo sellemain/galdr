@@ -663,79 +663,6 @@ class TestAssemblePrompt:
         with pytest.raises(ValueError, match="monotonic"):
             self.fn(self._minimal_analysis(), mode="blind", witness_packet=packet)
 
-
-def test_assembly_provenance_without_witness_records_galdr_version():
-    from galdr import __version__
-    from galdr.witness import assembly_provenance
-
-    assert assembly_provenance() == {
-        "schema": "galdr.assembly_provenance.v1",
-        "galdr_version": __version__,
-    }
-
-
-def test_assembly_provenance_records_inner_ear_model_when_used():
-    from galdr import __version__
-    from galdr.witness import assembly_provenance
-
-    packet = {
-        "schema": "galdr.hearing_stream.v0",
-        "literal_claim_allowed": False,
-        "full_mix_first": True,
-        "model": "google-ai-studio/gemini-3.5-flash-lite",
-        "prompt_version": "hearing_stream.v0.5-general@2026-08-08",
-        "track": "fixture-track",
-        "duration_hint_sec": 10.0,
-        "event_count": 1,
-        "events": [
-            {
-                "t": 0.0,
-                "now": "A low drone enters.",
-                "voice": {"intensity": "none"},
-                "density": "thin",
-                "confidence": "high",
-            }
-        ],
-    }
-
-    assert assembly_provenance(packet) == {
-        "schema": "galdr.assembly_provenance.v1",
-        "galdr_version": __version__,
-        "witness": {
-            "schema": "galdr.hearing_stream.v0",
-            "kind": "hearing_stream",
-            "model": "google-ai-studio/gemini-3.5-flash-lite",
-            "prompt_version": "hearing_stream.v0.5-general@2026-08-08",
-        },
-    }
-
-
-def test_assembly_provenance_reads_sparse_inner_ear_witness_model():
-    from galdr.witness import assembly_provenance
-
-    packet = {
-        "schema": "galdr.inner_ear_packet.v0",
-        "subject": {"slug": "example"},
-        "literal_claim_allowed": False,
-        "full_mix_first": True,
-        "witness": {
-            "kind": "model_audio",
-            "model": "google-ai-studio/gemini-3.1-flash-lite",
-        },
-        "opening": {},
-        "hinges": [],
-        "surface": {},
-        "uncertainties": [],
-        "suspect_claims": [],
-        "assembler_notes": [],
-    }
-
-    assert assembly_provenance(packet)["witness"] == {
-        "schema": "galdr.inner_ear_packet.v0",
-        "kind": "inner_ear_packet",
-        "model": "google-ai-studio/gemini-3.1-flash-lite",
-    }
-
     def test_full_mode_longer_than_blind(self):
         analysis = self._minimal_analysis()
         context = {
@@ -1397,6 +1324,79 @@ def test_assembly_provenance_reads_sparse_inner_ear_witness_model():
 
         with pytest.raises(ValueError, match="Unknown lens"):
             self.fn(analysis, mode="blind", template="arc-family", lens="wrong")
+
+
+def test_assembly_provenance_without_witness_records_galdr_version():
+    from galdr import __version__
+    from galdr.witness import assembly_provenance
+
+    assert assembly_provenance() == {
+        "schema": "galdr.assembly_provenance.v1",
+        "galdr_version": __version__,
+    }
+
+
+def test_assembly_provenance_records_inner_ear_model_when_used():
+    from galdr import __version__
+    from galdr.witness import assembly_provenance
+
+    packet = {
+        "schema": "galdr.hearing_stream.v0",
+        "literal_claim_allowed": False,
+        "full_mix_first": True,
+        "model": "google-ai-studio/gemini-3.5-flash-lite",
+        "prompt_version": "hearing_stream.v0.5-general@2026-08-08",
+        "track": "fixture-track",
+        "duration_hint_sec": 10.0,
+        "event_count": 1,
+        "events": [
+            {
+                "t": 0.0,
+                "now": "A low drone enters.",
+                "voice": {"intensity": "none"},
+                "density": "thin",
+                "confidence": "high",
+            }
+        ],
+    }
+
+    assert assembly_provenance(packet) == {
+        "schema": "galdr.assembly_provenance.v1",
+        "galdr_version": __version__,
+        "witness": {
+            "schema": "galdr.hearing_stream.v0",
+            "kind": "hearing_stream",
+            "model": "google-ai-studio/gemini-3.5-flash-lite",
+            "prompt_version": "hearing_stream.v0.5-general@2026-08-08",
+        },
+    }
+
+
+def test_assembly_provenance_reads_sparse_inner_ear_witness_model():
+    from galdr.witness import assembly_provenance
+
+    packet = {
+        "schema": "galdr.inner_ear_packet.v0",
+        "subject": {"slug": "example"},
+        "literal_claim_allowed": False,
+        "full_mix_first": True,
+        "witness": {
+            "kind": "model_audio",
+            "model": "google-ai-studio/gemini-3.1-flash-lite",
+        },
+        "opening": {},
+        "hinges": [],
+        "surface": {},
+        "uncertainties": [],
+        "suspect_claims": [],
+        "assembler_notes": [],
+    }
+
+    assert assembly_provenance(packet)["witness"] == {
+        "schema": "galdr.inner_ear_packet.v0",
+        "kind": "inner_ear_packet",
+        "model": "google-ai-studio/gemini-3.1-flash-lite",
+    }
 
 
 # ── SM-308 Perception surface demotion ───────────────────────────────────────
