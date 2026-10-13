@@ -1,6 +1,6 @@
 # galdr agent CLI reference
 
-Music perception SDK for AI agents — turns tracks into listener-state traces: attention, pressure, silence, tempo confidence, harmony, melody, overtones.
+Audio-analysis CLI for AI agents — produces timed signal-derived listener-state proxies (attention, pressure, silence candidates) plus track-level tempo confidence and harmony, melody, and overtone features. These are not calibrated listener responses.
 
 All relative paths are resolved from the current working directory. In the official container that directory is `/work`; `audio/`, `analysis/`, and `.galdr/` should be host-mounted durable storage. See [Docker](DOCKER.md).
 
@@ -41,11 +41,11 @@ galdr listen <audio.wav> [--name NAME] [--analysis-dir DIR]
 
 Outputs to `<analysis-dir>/<track-name>/`:
 - `*_report.json` — pulse confidence, pulse, weight arc, surface balance, dominant chroma
-- `*_perception.json` — attention-grip stream, silences, attention shift events, pressure summary
-- `*_stream.json` — per-hop time series (attention, pressure, pressure_state, loudness_lufs, pressure_lufs_delta, surface_balance, surface_evidence, pattern, silence)
-- `*_harmony.json` — harmonic pull, tonal anchor evidence, chroma motion, internal tonal-center evidence
+- `*_perception.json` — `stream`, `silences`, `silence_reentries`, typed `pattern_breaks`, and a pressure summary; `silences` carry start/end/duration/depth, while re-entry evidence is separate
+- `*_stream.json` — per-hop time series (`attention`, `pressure`, top-level `pressure_state`, `loudness_lufs`, `pressure_lufs_delta`, signed `surface_balance`, `surface_evidence`, `pattern`; `silence` appears only on detected-silence rows). Nested `surface_evidence.pressure_state` describes surface texture, not the top-level pressure-motion state
+- `*_harmony.json` — track-relative `harmonic_pull`, tonal-anchor evidence, absolute tagged `chroma_motion`, and internal tonal-center evidence
 - `*_melody.json` — foreground line, pitch contour, internal range/center evidence
-- `*_overtone.json` — resonance/grain evidence: overtone fit, overtone density, inharmonicity
+- `*_overtone.json` — detected partial-slot coverage × closeness (`overtone_fit`), matched-slot fraction (`overtone_density`), and matched-partial cent deviation; neither fit nor density measures purity or brightness
 - `*.png` — visualizations, including listener-state, surface-evidence heatmap, and reading-map plots for human review
 
 Run only specific modules:
@@ -56,7 +56,7 @@ galdr listen track.wav --skip overtone          # run all except overtone
 
 ### Second-by-second analysis (for another AI)
 
-Galdr is strongest when read as a **time-ordered listener-state trace**. The stream is the primary evidence. Whole-track interpretation comes after walking the track through time.
+Galdr is strongest when its **time-ordered audio-derived proxies** are read alongside the recording. The stream is the primary evidence. Whole-track interpretation comes after walking the track through time.
 
 Start with:
 - `*_stream.json`
