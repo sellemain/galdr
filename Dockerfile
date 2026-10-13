@@ -1,7 +1,7 @@
 FROM python:3.12-slim@sha256:a249c9f47e05708dd367f3fe8ada03cf347390fad66fb8b0518c0ef55ae3cb84 AS builder
 
 WORKDIR /build
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 RUN python -m pip install --no-cache-dir uv==0.12.6 \
     && uv export --frozen --no-dev --no-emit-project --output-file requirements.lock \
