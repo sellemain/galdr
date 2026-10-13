@@ -169,7 +169,7 @@ Open `analysis/my-track/index.html` for a local plot contact sheet.
 Inspect the time stream directly:
 
 ```bash
-jq '.[0:10]' analysis/my-track/my-track_stream.json
+jq '.stream[0:10]' analysis/my-track/my-track_stream.json
 jq '.summary' analysis/my-track/my-track_perception.json
 ```
 
