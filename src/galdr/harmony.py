@@ -197,11 +197,22 @@ def compute_chroma_motion(
     this measures how quickly the pitch-class distribution is changing. High
     values = rapid harmonic movement. Low values = harmonic stasis.
 
-    Returns (times, chroma_motion) where chroma_motion is 0-1 normalized.
+    Returns (times, chroma_motion): windowed mean adjacent-frame cosine
+    distance on an absolute scale (not normalized to the track maximum).
     """
-    chroma_smooth = uniform_filter1d(chroma, size=smooth_frames, axis=1)
+    # CQT chroma is commonly float32. Promote before smoothing and cosine
+    # arithmetic so the float64 roundoff bound below matches the calculation.
+    chroma_smooth = uniform_filter1d(
+        np.asarray(chroma, dtype=np.float64), size=smooth_frames, axis=1
+    )
     n_frames = chroma_smooth.shape[1]
     frame_times = librosa.frames_to_time(np.arange(n_frames), sr=sr, hop_length=hop_length)
+
+    # Bound floating-point error from the dot product and two vector norms.
+    # gamma_n = n*eps/(1-n*eps) is the standard n-operation rounding bound;
+    # four terms conservatively cover dot, norm(a), norm(b), and division.
+    n_eps = chroma_smooth.shape[0] * np.finfo(float).eps
+    roundoff_tol = 4 * n_eps / (1 - n_eps)
 
     # Frame-level cosine distance between adjacent chroma vectors
     frame_flux = np.zeros(n_frames)
@@ -212,7 +223,10 @@ def compute_chroma_motion(
         norm_b = np.linalg.norm(b)
         if norm_a > 1e-6 and norm_b > 1e-6:
             cos_sim = np.dot(a, b) / (norm_a * norm_b)
-            frame_flux[i] = max(0.0, 1.0 - cos_sim)
+            # Suppress only numerical roundoff, not a calibrated perceptual
+            # threshold. Nonzero distances above that bound keep their scale.
+            distance = 1.0 - np.clip(cos_sim, -1.0, 1.0)
+            frame_flux[i] = 0.0 if distance <= roundoff_tol else distance
         else:
             frame_flux[i] = 0.0
 
@@ -226,11 +240,6 @@ def compute_chroma_motion(
         window_flux = frame_flux[mask]
         if len(window_flux) > 0:
             flux_rate[i] = float(np.mean(window_flux))
-
-    # Normalize to 0-1
-    max_flux = np.max(flux_rate)
-    if max_flux > 0:
-        flux_rate = flux_rate / max_flux
 
     return out_times, flux_rate
 
@@ -392,7 +401,8 @@ def analyze_harmony(
             "pitch_grid": pitch_grid,
             "interval_coherence": interval_coherence,
             "harmonic_pull": harmonic_pull,
-            "chroma_motion": round(float(chroma_motion_interp[i]), 3),
+            "chroma_motion": round(float(chroma_motion_interp[i]), 6),
+            "chroma_motion_semantics": "absolute_cosine_distance_v1",
             "tonal_center": tonal_center,
             "tonal_anchor": round(float(tc_stability_interp[i]), 3),
             "key_confidence": round(float(tc_confidence_interp[i]), 3),
@@ -415,7 +425,8 @@ def analyze_harmony(
         "mean_pitch_grid": round(float(np.mean(consonance_temp)), 3),
         "mean_interval_coherence": round(float(np.mean(consonance_series)), 3),
         "mean_harmonic_pull": round(float(np.mean(tension)), 3),
-        "mean_chroma_motion": round(float(np.mean(chroma_motion)), 3),
+        "mean_chroma_motion": round(float(np.mean(chroma_motion)), 6),
+        "chroma_motion_semantics": "absolute_cosine_distance_v1",
         "mean_tonal_anchor": round(float(np.mean(tc_stability)), 3),
         "mean_major_minor": round(float(np.mean(tc_major_minor)), 3),
         "pitch_grid_range": [
@@ -431,8 +442,8 @@ def analyze_harmony(
             round(float(np.max(tension)), 3),
         ],
         "chroma_motion_range": [
-            round(float(np.min(chroma_motion)), 3),
-            round(float(np.max(chroma_motion)), 3),
+            round(float(np.min(chroma_motion)), 6),
+            round(float(np.max(chroma_motion)), 6),
         ],
         "stream_length": len(stream),
     }

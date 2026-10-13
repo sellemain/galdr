@@ -1,9 +1,9 @@
 ---
 name: galdr
 description: OpenClaw skill for using galdr's ARC workflow to turn YouTube URLs or local audio files into grounded, time-ordered listening-experience prompts backed by listener-state traces: pattern, attention, pulse, heard pressure, surface balance/evidence, harmony, melody, overtones, and silence/re-entry structure. Use when asked to analyze a song, explain what makes a track work structurally, generate a listening experience, or extract video frames from a music video.
-version: "0.7.1"
+version: "0.7.2"
 author: Sellemain
-license: MIT-0
+license: MIT
 platforms: [linux, macos]
 ---
 # galdr
@@ -176,7 +176,7 @@ Minimal recipe:
 
 ```bash
 galdr listen track.wav --name my-track
-jq '.[0:12]' analysis/my-track/my-track_stream.json
+jq '.stream[0:12]' analysis/my-track/my-track_stream.json
 jq '.summary' analysis/my-track/my-track_perception.json
 galdr assemble my-track --mode blind > prompt.txt
 ```
@@ -229,6 +229,9 @@ See [references/metrics.md](references/metrics.md) for full metric reference.
 **Quick read:**
 - `pattern` near 1.0 → listener is locked; near 0 → constant disruption
 - `surface_balance` negative → harmonic dominant (warm, tonal); positive → percussive dominant
+- This signed rule applies to stream/ARC and `surface_balance_signed`; legacy report/catalog `surface_balance` is an unsigned percussive fraction.
+- `chroma_motion_semantics: absolute_cosine_distance_v1` marks absolute adjacent-frame motion; untagged older values were track-relative and must not be compared directly.
+- Pressure summary shares count active `pressure_state` labels, excluding silence states/flags and unknown; ARC spans use a coarser classifier.
 - `pressure_state` and pressure summary percentages → heard-pressure shape across the track
 - Clustered `pattern_breaks` at the end → planned release; distributed → varied structure
 - `silence` depth below -60dB with re-lock above 0.93 attention → structured withdrawal/return

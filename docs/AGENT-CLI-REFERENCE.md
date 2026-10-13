@@ -89,7 +89,7 @@ Do not:
 Minimum practical workflow:
 ```bash
 galdr listen track.wav --name my-track
-jq '.[0:12]' analysis/my-track/my-track_stream.json
+jq '.stream[0:12]' analysis/my-track/my-track_stream.json
 jq '.summary' analysis/my-track/my-track_perception.json
 galdr assemble my-track --mode blind > prompt.txt
 ```

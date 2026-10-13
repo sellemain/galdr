@@ -203,17 +203,22 @@ def _build_observations(analysis: dict[str, Any]) -> list[dict[str, Any]]:
         ("mean_overtone_fit", overtone.get("mean_overtone_fit"), "unit", "overtone"),
     ]
     for name, value, unit, source in metric_map:
-        rounded = _round(value)
+        rounded = _round(value, 6 if name == "mean_chroma_motion" else 3)
         if rounded is not None:
-            observations.append(
-                {
-                    "kind": "metric",
-                    "name": name,
-                    "value": rounded,
-                    "unit": unit,
-                    "source_ref": source,
-                }
-            )
+            observation = {
+                "kind": "metric",
+                "name": name,
+                "value": rounded,
+                "unit": unit,
+                "source_ref": source,
+            }
+            if name == "mean_chroma_motion":
+                observation["semantics"] = (
+                    "absolute_cosine_distance_v1"
+                    if harmony.get("chroma_motion_semantics") == "absolute_cosine_distance_v1"
+                    else "legacy_track_relative"
+                )
+            observations.append(observation)
 
     summary = perception.get("summary") or {}
     for name in (
@@ -232,6 +237,16 @@ def _build_observations(analysis: dict[str, Any]) -> list[dict[str, Any]]:
                     "kind": "metric",
                     "name": name,
                     "value": rounded,
+                    **(
+                        {
+                            "semantics": "stream_labels_active_v1"
+                            if summary.get("pressure_summary_semantics")
+                            == "stream_labels_active_v1"
+                            else "legacy_pressure_thresholds"
+                        }
+                        if name.startswith("pressure_")
+                        else {}
+                    ),
                     "source_ref": "perception.summary",
                 }
             )

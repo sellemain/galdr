@@ -817,6 +817,41 @@ def compute_harmonic_percussive_attention(y, sr, duration, hop_sec=ATTENTION_HOP
     return times, h_energy, p_energy, balance
 
 
+def _pressure_state_percentages(stream: list[dict]) -> dict[str, float]:
+    """Distribution of active, classified pressure states.
+
+    Silence flags/states and unknown states are excluded from the denominator.
+    Older unlabeled active frames use the current stream thresholds; explicit
+    labels take precedence over numeric pressure within active frames.
+    """
+    counts = {"building": 0, "releasing": 0, "sustaining": 0}
+    for entry in stream:
+        if entry.get("loudness_silence") or entry.get("silence"):
+            continue
+        state = entry.get("pressure_state")
+        if state is None:
+            try:
+                pressure = float(entry.get("pressure"))
+            except (TypeError, ValueError):
+                continue
+            if not np.isfinite(pressure):
+                continue
+            state = (
+                "building"
+                if pressure > EVENT_PRESSURE_BUILDING
+                else "releasing"
+                if pressure < EVENT_PRESSURE_RELEASING
+                else "sustaining"
+            )
+        if state in counts:
+            counts[state] += 1
+    denominator = sum(counts.values())
+    return {
+        f"pressure_{state}_pct": round(100 * count / denominator, 1) if denominator else 0.0
+        for state, count in counts.items()
+    }
+
+
 def compute_perception(
     y: np.ndarray, sr: int, track_name: str, hop_sec: float = ATTENTION_HOP_SEC
 ) -> dict:
@@ -1706,9 +1741,8 @@ def compute_perception(
         "attention_range": [round(float(np.min(attention)), 3), round(float(np.max(attention)), 3)],
         "total_silence_sec": total_silence_sec,
         "pattern_break_count": len(pattern_breaks),
-        "pressure_building_pct": round(float(np.mean(pressure > 0.05)) * 100, 1),
-        "pressure_releasing_pct": round(float(np.mean(pressure < -0.05)) * 100, 1),
-        "pressure_sustaining_pct": round(float(np.mean(np.abs(pressure) <= 0.05)) * 100, 1),
+        **_pressure_state_percentages(stream),
+        "pressure_summary_semantics": "stream_labels_active_v1",
         "integrated_lufs": loudness["integrated_lufs"],
         "loudness_floor_lufs": loudness["floor_lufs"],
         "loudness_silence_pct": round(float(np.mean(loudness["silence_mask"])) * 100, 1),

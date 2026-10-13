@@ -9,9 +9,11 @@ Usage:
 import argparse
 import html
 import json
+import math
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -20,6 +22,30 @@ from pathlib import Path
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 YT_DLP_UPGRADE_SPEC = "yt-dlp[default,curl-cffi]"
+
+
+def _surface_balance_display(report):
+    """Keep legacy fraction distinct when no energy proves a signed balance."""
+    signed = report.get("surface_balance_signed")
+    if signed is not None:
+        return str(signed)
+
+    fraction = report.get("surface_balance")
+    if fraction is None:
+        return "?"
+    harmonic = report.get("harmonic_weight")
+    percussive = report.get("percussive_weight")
+    if (
+        harmonic is not None
+        and percussive is not None
+        and math.isfinite(harmonic)
+        and math.isfinite(percussive)
+        and harmonic >= 0
+        and percussive >= 0
+        and harmonic + percussive > 0
+    ):
+        return f"{(percussive - harmonic) / (harmonic + percussive):.3f} (from legacy weights)"
+    return f"unavailable (legacy percussive fraction: {fraction:.3f}; energy not established)"
 
 
 def _ensure_cache_dirs() -> None:
@@ -70,6 +96,32 @@ def _promote_analysis_dir(staging_dir: Path, output_dir: Path) -> None:
         raise
     if had_previous:
         shutil.rmtree(backup_dir)
+
+
+def _stage_durable_context(output_dir: Path, staging_dir: Path) -> None:
+    """Carry only fetched/annotated context into a successful reanalysis.
+
+    context.json is opaque durable input (including frame annotations), not a
+    generated analysis artifact. Copy bytes before promotion so any read/write
+    error leaves the previous track directory and completion marker intact.
+    """
+    context_path = output_dir / "context.json"
+    try:
+        mode = context_path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(mode):
+        raise ValueError(f"Refusing non-regular context file: {context_path}")
+    with os.fdopen(
+        os.open(
+            context_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        ),
+        "rb",
+    ) as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError(f"Refusing non-regular context file: {context_path}")
+        with (staging_dir / "context.json").open("wb") as destination:
+            shutil.copyfileobj(source, destination)
 
 
 _module_failed = False
@@ -186,6 +238,7 @@ def cmd_listen(args):
         results = _run_listen(args, track_name, staging_dir, output_dir)
         if not results:
             return
+        _stage_durable_context(output_dir, staging_dir)
         completion_path = staging_dir / "galdr-complete.json"
         completion_path.write_text(
             json.dumps(
@@ -354,6 +407,7 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
 
     if "report" in results:
         r = results["report"]
+        surface_display = _surface_balance_display(r)
         print(
             f"  Duration: {r.get('duration_seconds', '?')}s | "
             f"Felt pulse: {r.get('felt_pulse_bpm', '?')} BPM | "
@@ -362,7 +416,7 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
             f"({r.get('body_state', '?')}) | "
             f"Weight: {r.get('weight', '?')} "
             f"({r.get('weight_state', '?')}) | "
-            f"Surface balance: {r.get('surface_balance', '?')}"
+            f"Surface balance (-harmonic/+percussive): {surface_display}"
         )
 
     if "perception" in results:
@@ -384,7 +438,8 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
         print(
             f"  Harmonic pull: {h.get('mean_harmonic_pull', '?')} | "
             f"Tonal anchor: {h.get('mean_tonal_anchor', '?')} | "
-            f"Chroma motion: {h.get('mean_chroma_motion', '?')}"
+            f"Chroma motion: {h.get('mean_chroma_motion', '?')} "
+            f"({'absolute cosine distance' if h.get('chroma_motion_semantics') == 'absolute_cosine_distance_v1' else 'legacy relative scale'})"
         )
 
     if "melody" in results:

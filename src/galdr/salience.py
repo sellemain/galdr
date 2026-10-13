@@ -62,7 +62,7 @@ def synthesize_salience(analysis: dict) -> dict:
     pulse_confidence = _f(report.get("pulse_confidence"), 0.5)
     pulse = _f(report.get("pulse"))
     surface_density = _f(summary.get("mean_surface_density"))
-    surface_balance = _f(report.get("surface_balance"), 0.5)
+    percussive_fraction = _f(report.get("percussive_fraction", report.get("surface_balance")), 0.5)
     accent_drift = _f(summary.get("mean_accent_phase_drift"))
     release_force = _f(summary.get("peak_release_force"))
     pressure_building = _f(summary.get("pressure_building_pct"))
@@ -102,7 +102,7 @@ def synthesize_salience(analysis: dict) -> dict:
     )
     sparse_or_suspended = (
         body_capture < 0.45 and surface_density <= 0.35 and (weight >= 0.35 or silence_pct >= 10)
-    ) or (body <= 0.45 and weight >= 0.45 and surface_balance <= 0.20)
+    ) or (body <= 0.45 and weight >= 0.45 and percussive_fraction <= 0.20)
 
     # Factorized force axes. These are reusable primitives, not compound genre labels.
     body_relation = "absent"

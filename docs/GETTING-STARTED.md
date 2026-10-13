@@ -187,7 +187,7 @@ Do not:
 galdr listen track.wav --name my-track
 
 # 2. Inspect the time stream
-jq '.[0:10]' analysis/my-track/my-track_stream.json
+jq '.stream[0:10]' analysis/my-track/my-track_stream.json
 
 # 3. Read the metric contract
 sed -n '1,220p' docs/PERCEPTION-MODEL.md
