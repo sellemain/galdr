@@ -13,6 +13,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -95,6 +96,32 @@ def _promote_analysis_dir(staging_dir: Path, output_dir: Path) -> None:
         raise
     if had_previous:
         shutil.rmtree(backup_dir)
+
+
+def _stage_durable_context(output_dir: Path, staging_dir: Path) -> None:
+    """Carry only fetched/annotated context into a successful reanalysis.
+
+    context.json is opaque durable input (including frame annotations), not a
+    generated analysis artifact. Copy bytes before promotion so any read/write
+    error leaves the previous track directory and completion marker intact.
+    """
+    context_path = output_dir / "context.json"
+    try:
+        mode = context_path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(mode):
+        raise ValueError(f"Refusing non-regular context file: {context_path}")
+    with os.fdopen(
+        os.open(
+            context_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        ),
+        "rb",
+    ) as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError(f"Refusing non-regular context file: {context_path}")
+        with (staging_dir / "context.json").open("wb") as destination:
+            shutil.copyfileobj(source, destination)
 
 
 _module_failed = False
@@ -211,6 +238,7 @@ def cmd_listen(args):
         results = _run_listen(args, track_name, staging_dir, output_dir)
         if not results:
             return
+        _stage_durable_context(output_dir, staging_dir)
         completion_path = staging_dir / "galdr-complete.json"
         completion_path.write_text(
             json.dumps(

@@ -4298,6 +4298,8 @@ def test_listen_failure_preserves_previous_analysis_and_cleans_staging(tmp_path,
     output_dir = analysis_dir / "track"
     output_dir.mkdir(parents=True)
     (output_dir / "galdr-complete.json").write_text("previous")
+    (output_dir / "context.json").write_bytes(b"original context")
+    (output_dir / "track_report.json").write_text("original report")
 
     def fail_after_partial_write(_args, _track_name, staging_dir, _output_dir):
         (staging_dir / "partial.json").write_text("partial")
@@ -4310,6 +4312,8 @@ def test_listen_failure_preserves_previous_analysis_and_cleans_staging(tmp_path,
         cli.cmd_listen(args)
 
     assert (output_dir / "galdr-complete.json").read_text() == "previous"
+    assert (output_dir / "context.json").read_bytes() == b"original context"
+    assert (output_dir / "track_report.json").read_text() == "original report"
     assert not (output_dir / "partial.json").exists()
     assert not list(analysis_dir.glob(".track.tmp-*"))
 
@@ -4320,3 +4324,123 @@ def test_catalog_default_honors_environment(monkeypatch):
     monkeypatch.setenv("GALDR_CATALOG_DIR", "/mounted/catalog")
     catalog = CatalogState()
     assert str(catalog.catalog_dir) == "/mounted/catalog"
+
+
+def _context_listen_args(tmp_path):
+    from argparse import Namespace
+
+    audio_path = tmp_path / "track.wav"
+    audio_path.touch()
+    analysis_dir = tmp_path / "analysis"
+    output_dir = analysis_dir / "track"
+    output_dir.mkdir(parents=True)
+    return Namespace(
+        audio=str(audio_path), name="track", analysis_dir=str(analysis_dir)
+    ), output_dir
+
+
+def _fake_report_run(_args, _track_name, staging_dir, _output_dir):
+    (staging_dir / "track_report.json").write_text("new report")
+    return {"report": {"duration": 1}}
+
+
+@pytest.mark.parametrize("context_bytes", [None, b"\xffnot-json\x00keep-bytes"])
+def test_listen_absent_or_opaque_context(tmp_path, monkeypatch, context_bytes):
+    from galdr import cli
+
+    args, output_dir = _context_listen_args(tmp_path)
+    if context_bytes is not None:
+        (output_dir / "context.json").write_bytes(context_bytes)
+    (output_dir / "track_report.json").write_text("old report")
+    monkeypatch.setattr(cli, "_run_listen", _fake_report_run)
+
+    cli.cmd_listen(args)
+
+    assert (output_dir / "track_report.json").read_text() == "new report"
+    assert (output_dir / "galdr-complete.json").is_file()
+    if context_bytes is None:
+        assert not (output_dir / "context.json").exists()
+    else:
+        assert (output_dir / "context.json").read_bytes() == context_bytes
+
+
+@pytest.mark.parametrize("kind", ["symlink", "directory"])
+def test_listen_rejects_nonregular_context_without_replacing_prior_result(
+    tmp_path, monkeypatch, kind
+):
+    from galdr import cli
+
+    args, output_dir = _context_listen_args(tmp_path)
+    context_path = output_dir / "context.json"
+    if kind == "symlink":
+        outside = tmp_path / "outside.json"
+        outside.write_bytes(b"outside")
+        context_path.symlink_to(outside)
+    else:
+        context_path.mkdir()
+    (output_dir / "track_report.json").write_text("old report")
+    (output_dir / "galdr-complete.json").write_text("old complete")
+    monkeypatch.setattr(cli, "_run_listen", _fake_report_run)
+
+    with pytest.raises(ValueError, match="non-regular context"):
+        cli.cmd_listen(args)
+
+    if kind == "symlink":
+        assert context_path.is_symlink()
+    else:
+        assert context_path.is_dir()
+    assert (output_dir / "track_report.json").read_text() == "old report"
+    assert (output_dir / "galdr-complete.json").read_text() == "old complete"
+    assert not list((tmp_path / "analysis").glob(".track.tmp-*"))
+    if kind == "symlink":
+        assert outside.read_bytes() == b"outside"
+
+
+def test_listen_context_copy_failure_keeps_prior_result(tmp_path, monkeypatch):
+    from galdr import cli
+
+    args, output_dir = _context_listen_args(tmp_path)
+    (output_dir / "context.json").write_bytes(b"original context")
+    (output_dir / "track_report.json").write_text("old report")
+    (output_dir / "galdr-complete.json").write_text("old complete")
+    monkeypatch.setattr(cli, "_run_listen", _fake_report_run)
+
+    def fail_mid_copy(_source, destination):
+        destination.write(b"partial")
+        raise OSError("copy failed")
+
+    monkeypatch.setattr(cli.shutil, "copyfileobj", fail_mid_copy)
+    with pytest.raises(OSError, match="copy failed"):
+        cli.cmd_listen(args)
+
+    assert (output_dir / "context.json").read_bytes() == b"original context"
+    assert (output_dir / "track_report.json").read_text() == "old report"
+    assert (output_dir / "galdr-complete.json").read_text() == "old complete"
+    assert not list((tmp_path / "analysis").glob(".track.tmp-*"))
+
+
+def test_listen_promotion_failure_restores_prior_context_and_report(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from galdr import cli
+
+    args, output_dir = _context_listen_args(tmp_path)
+    (output_dir / "context.json").write_bytes(b"original context")
+    (output_dir / "track_report.json").write_text("old report")
+    (output_dir / "galdr-complete.json").write_text("old complete")
+    monkeypatch.setattr(cli, "_run_listen", _fake_report_run)
+    original_rename = Path.rename
+
+    def fail_staging_promotion(path, target):
+        if path.name.startswith(".track.tmp-") and not path.name.endswith(".previous"):
+            raise OSError("promotion failed")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_staging_promotion)
+    with pytest.raises(OSError, match="promotion failed"):
+        cli.cmd_listen(args)
+
+    assert (output_dir / "context.json").read_bytes() == b"original context"
+    assert (output_dir / "track_report.json").read_text() == "old report"
+    assert (output_dir / "galdr-complete.json").read_text() == "old complete"
+    assert not list((tmp_path / "analysis").glob(".track.tmp-*"))

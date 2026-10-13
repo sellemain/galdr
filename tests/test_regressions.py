@@ -1235,3 +1235,132 @@ def test_cache_reprocess_uses_current_python(monkeypatch, tmp_path):
     assert captured["check"] is True
     assert state["action"] == "reprocessed_local_audio"
     assert state["current"] is True
+
+
+@pytest.mark.slow
+def test_fetch_analyze_and_relisten_preserve_context_for_full_assembly(tmp_path, monkeypatch):
+    """Exercise the documented fetch → real listen → full assembly path offline."""
+    from argparse import Namespace
+
+    import soundfile as sf
+
+    from galdr import cli, fetch
+    from galdr.assemble import assemble_prompt_from_disk
+
+    slug = "context-regression"
+    audio_dir = tmp_path / "audio"
+    analysis_dir = tmp_path / "analysis"
+    audio_dir.mkdir()
+    waveform, sr = _make_short_audio(duration_sec=4.0)
+    wav_path = tmp_path / "generated.wav"
+    mp3_path = audio_dir / f"{slug}.mp3"
+    sf.write(wav_path, waveform, sr)
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(wav_path), str(mp3_path)],
+        check=True,
+        capture_output=True,
+    )
+
+    def fake_download(_url, _audio_dir, _slug, cookies_from_browser=None):
+        assert _audio_dir == audio_dir and _slug == slug
+        return {
+            "audio_file": str(mp3_path),
+            "captions_file": None,
+            "downloaded_at": "2026-01-01T00:00:00Z",
+            "audio_sha256": "generated-test-audio",
+        }
+
+    monkeypatch.setattr(fetch, "download_youtube", fake_download)
+    monkeypatch.setattr(
+        fetch,
+        "fetch_provider_timed_lyrics",
+        lambda _video_id: {"found": False, "reason": "not available"},
+    )
+    monkeypatch.setattr(
+        fetch,
+        "fetch_genius_lyrics",
+        lambda artist, title: {
+            "found": True,
+            "url": "https://example.invalid/lyrics",
+            "lines": ["Copper lantern lyric"],
+            "confidence": "high",
+            "match_score": 1.0,
+            "match_reasons": [],
+            "use_in_prompt": True,
+            "candidate_title": title,
+            "candidate_artist": artist,
+        },
+    )
+    monkeypatch.setattr(
+        fetch,
+        "fetch_wikipedia_context",
+        lambda name, **_kwargs: {
+            "found": True,
+            "title": name,
+            "extract": "Amber archive background",
+            "extract_chars": 24,
+            "url": "https://example.invalid/background",
+            "confidence": "high",
+            "use_in_prompt": True,
+        },
+    )
+
+    cli.cmd_fetch(
+        Namespace(
+            url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            name=slug,
+            artist="Example Artist",
+            title="Example Title",
+            audio_dir=str(audio_dir),
+            analysis_dir=str(analysis_dir),
+            analyze=True,
+            no_download=False,
+            no_wikipedia=False,
+            no_lyrics=False,
+            wiki_artist=None,
+            wiki_song=None,
+            censor=False,
+            hop_sec=0.5,
+            cookies_from_browser=None,
+        )
+    )
+
+    track_dir = analysis_dir / slug
+    context_path = track_dir / "context.json"
+    assert context_path.is_file()
+    context = json.loads(context_path.read_bytes())
+    assert context["source"]["audio_sha256"] == "generated-test-audio"
+    assert context["lyrics"]["full_text"] == "Copper lantern lyric"
+    assert context["artist_context"]["extract"] == "Amber archive background"
+    assert (track_dir / "galdr-complete.json").is_file()
+    prompt = assemble_prompt_from_disk(slug, analysis_dir, mode="full", template="none")
+    assert "Copper lantern lyric" in prompt
+    assert "Amber archive background" in prompt
+
+    context["frame_descriptions"] = [
+        {"time": 1.0, "kind": "coverage", "description": "Silver window frame"}
+    ]
+    context_path.write_text(json.dumps(context, ensure_ascii=False), encoding="utf-8")
+    previous_bytes = context_path.read_bytes()
+    (track_dir / "obsolete_generated.json").write_text("stale")
+    cli.cmd_listen(
+        Namespace(
+            audio=str(mp3_path),
+            name=slug,
+            analysis_dir=str(analysis_dir),
+            skip=None,
+            only="report",
+            no_catalog=True,
+            catalog_dir=None,
+            hop_sec=0.5,
+        )
+    )
+    assert context_path.read_bytes() == previous_bytes
+    assert not (track_dir / "obsolete_generated.json").exists()
+    assert (track_dir / f"{slug}_report.json").is_file()
+    assert not (track_dir / f"{slug}_perception.json").exists()
+    assert json.loads((track_dir / "galdr-complete.json").read_text())["modules"] == ["report"]
+    prompt = assemble_prompt_from_disk(slug, analysis_dir, mode="full", template="none")
+    assert "Copper lantern lyric" in prompt
+    assert "Amber archive background" in prompt
+    assert "Silver window frame" in prompt

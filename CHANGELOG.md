@@ -14,6 +14,7 @@ This entry describes source preparation; the 0.7.2 package, skill, and container
 - Update package and skill version metadata to 0.7.2 and link the existing synchronized listening examples from the README.
 
 ### Fixed
+- Preserve fetched and annotated `context.json` across successful `listen` reanalysis, including the documented `fetch --analyze` flow; generated analysis artifacts still replace the previous result atomically.
 - Correct `chroma_motion` to preserve absolute windowed adjacent-chroma cosine distance. New harmony summaries and stream entries carry `chroma_motion_semantics: absolute_cosine_distance_v1`; older untagged, track-normalized values require re-analysis before comparison.
 - Keep report/catalog `surface_balance` as its historical unsigned percussive fraction while adding explicit `percussive_fraction` and `surface_balance_signed`; stream and ARC retain signed balance. Existing catalogs are not rewritten.
 - Derive pressure summary percentages from active stream `pressure_state` labels, excluding silence/unknown. New summaries carry `pressure_summary_semantics: stream_labels_active_v1`; old untagged percentages remain legacy values. ARC uses a separate coarse pressure classification.
