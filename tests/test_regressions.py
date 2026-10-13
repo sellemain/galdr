@@ -1247,6 +1247,7 @@ def test_fetch_analyze_and_relisten_preserve_context_for_full_assembly(tmp_path,
     from galdr import cli, fetch
     from galdr.assemble import assemble_prompt_from_disk
 
+    monkeypatch.setenv("GALDR_CATALOG_DIR", str(tmp_path / "catalog"))
     slug = "context-regression"
     audio_dir = tmp_path / "audio"
     analysis_dir = tmp_path / "analysis"
@@ -1325,6 +1326,8 @@ def test_fetch_analyze_and_relisten_preserve_context_for_full_assembly(tmp_path,
         )
     )
 
+    catalog = json.loads((tmp_path / "catalog" / "catalog_state.json").read_text())
+    assert slug in catalog["tracks"]
     track_dir = analysis_dir / slug
     context_path = track_dir / "context.json"
     assert context_path.is_file()
