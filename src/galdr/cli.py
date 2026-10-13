@@ -9,6 +9,7 @@ Usage:
 import argparse
 import html
 import json
+import math
 import os
 import re
 import shutil
@@ -20,6 +21,30 @@ from pathlib import Path
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 YT_DLP_UPGRADE_SPEC = "yt-dlp[default,curl-cffi]"
+
+
+def _surface_balance_display(report):
+    """Keep legacy fraction distinct when no energy proves a signed balance."""
+    signed = report.get("surface_balance_signed")
+    if signed is not None:
+        return str(signed)
+
+    fraction = report.get("surface_balance")
+    if fraction is None:
+        return "?"
+    harmonic = report.get("harmonic_weight")
+    percussive = report.get("percussive_weight")
+    if (
+        harmonic is not None
+        and percussive is not None
+        and math.isfinite(harmonic)
+        and math.isfinite(percussive)
+        and harmonic >= 0
+        and percussive >= 0
+        and harmonic + percussive > 0
+    ):
+        return f"{(percussive - harmonic) / (harmonic + percussive):.3f} (from legacy weights)"
+    return f"unavailable (legacy percussive fraction: {fraction:.3f}; energy not established)"
 
 
 def _ensure_cache_dirs() -> None:
@@ -354,9 +379,7 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
 
     if "report" in results:
         r = results["report"]
-        surface_signed = r.get("surface_balance_signed")
-        if surface_signed is None and r.get("surface_balance") is not None:
-            surface_signed = round(2 * r["surface_balance"] - 1, 3)
+        surface_display = _surface_balance_display(r)
         print(
             f"  Duration: {r.get('duration_seconds', '?')}s | "
             f"Felt pulse: {r.get('felt_pulse_bpm', '?')} BPM | "
@@ -365,7 +388,7 @@ def _run_listen(args, track_name: str, staging_dir: Path, output_dir: Path):
             f"({r.get('body_state', '?')}) | "
             f"Weight: {r.get('weight', '?')} "
             f"({r.get('weight_state', '?')}) | "
-            f"Surface balance (-harmonic/+percussive): {surface_signed if surface_signed is not None else '?'}"
+            f"Surface balance (-harmonic/+percussive): {surface_display}"
         )
 
     if "perception" in results:

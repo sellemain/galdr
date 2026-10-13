@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from galdr.harmony import compute_chroma_motion
+from galdr.cli import _surface_balance_display
 from galdr.catalog import CatalogState
 from galdr.perceive import _pressure_state_percentages
 
@@ -125,7 +126,9 @@ def test_catalog_surface_and_chroma_version_compatibility(tmp_path):
     assert "pressure_building_pct" not in state.stats
     assert "legacy threshold share" in state.summary_card("legacy")
     assert "legacy relative" in state.summary_card("legacy")
-    assert "-0.992" in state.summary_card("legacy")
+    assert "legacy percussive fraction: 0.004" in state.summary_card("legacy")
+    assert "-0.992" not in state.summary_card("legacy")
+    assert "Surface balance: -0.992" in state.summary_card("new")
     state.save()
     loaded = CatalogState(catalog_dir=tmp_path)
     loaded.load()
@@ -147,3 +150,55 @@ def test_catalog_absolute_chroma_precision_and_rank(tmp_path):
     assert state.rank("mean_chroma_motion", 0.000175)["rank"] == 2
     assert "0.000175" in state.summary_card("switch")
     assert state.extremes("mean_chroma_motion", n=1)["highest"] == [("switch", 0.000175)]
+
+
+def test_legacy_catalog_surface_requires_energy_evidence(tmp_path):
+    state = CatalogState(catalog_dir=tmp_path)
+    state.tracks["silent"] = {
+        "surface_balance": 0.0,
+        "silence_pct": 100.0,
+        "active_duration_sec": 0.0,
+    }
+    state.tracks["ambiguous"] = {"surface_balance": 0.0}
+    state.tracks["harmonic"] = {
+        "surface_balance": 0.2,
+        "harmonic_weight": 0.8,
+        "percussive_weight": 0.2,
+    }
+    silent = state.summary_card("silent")
+    ambiguous = state.summary_card("ambiguous")
+    harmonic = state.summary_card("harmonic")
+    assert "legacy percussive fraction: 0.000" in silent
+    assert "unavailable" in silent
+    assert "-1.000" not in silent
+    assert "legacy percussive fraction: 0.000" in ambiguous
+    assert "unavailable" in ambiguous
+    assert "-1.000" not in ambiguous
+    assert "Surface balance: -0.600" in harmonic
+    assert "positive-energy legacy weights" in harmonic
+
+
+def test_float32_non_one_hot_chroma_roundoff_and_real_motion():
+    direction = np.linspace(0.3, 1.4, 12, dtype=np.float32)
+    static = np.repeat(direction[:, None], 80, axis=1)
+    ramp = direction[:, None] * np.linspace(0.2, 1.0, 80, dtype=np.float32)
+    assert np.max(_motion(static)) == 0
+    assert np.max(_motion(ramp)) == 0
+    moving = static.copy()
+    moving[2, 40:] += np.float32(0.02)
+    assert np.max(_motion(moving)) > 0
+
+
+def test_cli_surface_balance_legacy_fallback():
+    assert _surface_balance_display(
+        {"surface_balance": 0.0, "harmonic_weight": 0.0, "percussive_weight": 0.0}
+    ).startswith("unavailable (legacy percussive fraction: 0.000")
+    assert _surface_balance_display({"surface_balance": 0.0}).startswith(
+        "unavailable (legacy percussive fraction: 0.000"
+    )
+    assert _surface_balance_display(
+        {"surface_balance": 0.2, "harmonic_weight": 0.8, "percussive_weight": 0.2}
+    ).startswith("-0.600 (from legacy weights)")
+    assert (
+        _surface_balance_display({"surface_balance": 0.0, "surface_balance_signed": 0.0}) == "0.0"
+    )

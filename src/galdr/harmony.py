@@ -200,7 +200,11 @@ def compute_chroma_motion(
     Returns (times, chroma_motion): windowed mean adjacent-frame cosine
     distance on an absolute scale (not normalized to the track maximum).
     """
-    chroma_smooth = uniform_filter1d(chroma, size=smooth_frames, axis=1)
+    # CQT chroma is commonly float32. Promote before smoothing and cosine
+    # arithmetic so the float64 roundoff bound below matches the calculation.
+    chroma_smooth = uniform_filter1d(
+        np.asarray(chroma, dtype=np.float64), size=smooth_frames, axis=1
+    )
     n_frames = chroma_smooth.shape[1]
     frame_times = librosa.frames_to_time(np.arange(n_frames), sr=sr, hop_length=hop_length)
 

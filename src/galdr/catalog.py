@@ -351,20 +351,36 @@ class CatalogState:
             ),
         ]
 
-        # Legacy catalog surface_balance is a fraction by schema, not by
-        # inspecting its numeric range. Show its signed equivalent without
-        # rewriting the persisted value or ranking mixed schemas.
+        # The legacy fraction can be zero for either harmonic-only audio or
+        # silence. It does not establish a signed balance without energy.
         surface_label = display_name("surface_balance")
         signed = t.get("surface_balance_signed")
-        if signed is None and t.get("surface_balance") is not None:
-            signed = 2 * t["surface_balance"] - 1
-            lines.append(
-                f"  {surface_label}: {signed:.3f} (derived from legacy percussive fraction)"
-            )
-        elif signed is not None:
+        if signed is not None:
             lines.append(
                 f"  {surface_label}: {signed:.3f} -- negative harmonic, positive percussive"
             )
+        elif t.get("surface_balance") is not None:
+            harmonic = t.get("harmonic_weight")
+            percussive = t.get("percussive_weight")
+            if (
+                harmonic is not None
+                and percussive is not None
+                and np.isfinite(harmonic)
+                and np.isfinite(percussive)
+                and harmonic >= 0
+                and percussive >= 0
+                and harmonic + percussive > 0
+            ):
+                signed = (percussive - harmonic) / (harmonic + percussive)
+                lines.append(
+                    f"  {surface_label}: {signed:.3f} (from positive-energy legacy weights)"
+                )
+            else:
+                fraction = t["surface_balance"]
+                lines.append(
+                    f"  {surface_label}: unavailable "
+                    f"(legacy percussive fraction: {fraction:.3f}; energy not established)"
+                )
 
         for metric, label, desc in key_metrics:
             if (
