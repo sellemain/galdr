@@ -4,7 +4,7 @@
 
 galdr analyzes audio into time-ordered, signal-derived proxies for attention, pattern, heard-pressure motion, surface balance/evidence, harmony, melody, overtones, and silence/re-entry structure. Pulse stability is reported at track level; these features do not directly measure a listener’s experience.
 
-galdr runs signal analysis first. It samples timed features (the perception stream uses half-second hops), then packages that evidence for agents, scripts, or humans to inspect.
+galdr runs signal analysis first. It samples timed features (the perception stream uses half-second hops by default), then packages that evidence for agents, scripts, or humans to inspect.
 
 ## Fast path: give Galdr to your agent
 

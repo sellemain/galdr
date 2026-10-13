@@ -79,3 +79,40 @@ def test_skill_archive_matches_source_bytes():
     with ZipFile(ROOT / "galdr-skill" / "galdr.skill") as archive:
         actual = {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
     assert actual == expected
+
+
+def test_bundled_and_generated_claims_keep_evidence_separate_from_experience():
+    model = (ROOT / "docs/PERCEPTION-MODEL.md").read_text()
+    reference = (ROOT / "galdr-skill/galdr/references/metrics.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    attention = "\n".join(glossary_lines(["attention"]))
+    tonal_anchor = "\n".join(glossary_lines(["tonal_anchor"]))
+
+    assert "relative to the file’s maximum RMS" in model
+    assert "true silence" not in model
+    assert "a listener may hear" in model
+    assert "not measured resonance" in model
+    assert "not observed engagement" in attention
+    assert "sparse or irregular beat evidence" in attention
+
+    pattern_band = reference.split("## Pattern (`pattern`)", 1)[1].split("## Attention", 1)[0]
+    assert "no genre or listener-state classification" in pattern_band
+    assert "Listener rarely disrupted" not in pattern_band
+    foreground = reference.split("## Foreground line", 1)[1].split("## Silences", 1)[0]
+    assert "pYIN voiced probabilities" in foreground
+    assert "source identity remains unknown" in foreground
+    assert "Clear vocal lead" not in foreground
+    contour = reference.split("## Melody Contour", 1)[1].split("## Metric Evidence", 1)[0]
+    assert "does not confirm it" in contour
+
+    assert "root pitch class’s share" in tonal_anchor
+    assert "Neither measures key persistence or felt home" in tonal_anchor
+    assert "does not compare root identity across windows" in reference
+    assert "not key-center persistence or felt home" in model
+    assert "neither side identifies an instrument or voice" in model
+    assert "contour does not identify a singer or lead source" in reference
+    inharmonicity = reference.split("## Inharmonicity", 1)[1].split("## Foreground line", 1)[0]
+    assert "mean absolute cent offset" in inharmonicity
+    assert "unmatched peaks do not enter this mean" in inharmonicity
+    assert "not a measure of perceived roughness" in inharmonicity
+    assert "half-second hops by default" in readme

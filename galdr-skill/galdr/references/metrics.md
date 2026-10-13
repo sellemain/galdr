@@ -7,16 +7,16 @@ Metric fields come from the module JSON files in `analysis/<slug>/`, including `
 ## Pattern (`pattern`)
 
 **Range:** 0.0–1.0
-**What it is:** How reliably the music keeps its pattern intact. High pattern means the listener can trust the structure: the pulse, texture, and energy are not suddenly breaking away.
+**What it is:** How little beat, spectral, and energy disruption the algorithm detects. High pattern means those measured features are relatively steady; it does not prove a listener trusts the structure.
 
 **How it is calculated:** `pattern = 1.0 - disruption`. Disruption is a weighted blend of beat disruption (`40%`), spectral disruption (`35%`), and energy disruption (`25%`). Beat disruption catches missing or off-time expected beats; spectral disruption catches sudden timbral change above local context; energy disruption catches loudness jumps/drops above local trend.
 
 | Value | Meaning |
 |-------|---------|
-| 0.96–1.0 | Exceptional hold. Listener rarely disrupted. Ritual, minimalist, or tightly composed. |
+| 0.96–1.0 | Very little detected beat, spectral, or energy disruption. |
 | 0.90–0.96 | Strong detected pattern hold with some variation. |
-| 0.80–0.90 | Moderate disruption. Energy varies meaningfully. |
-| <0.80 | Frequent disruption. Chaotic, experimental, or fragmentary. |
+| 0.80–0.90 | Moderate combined detected disruption; inspect its components and timing. |
+| <0.80 | More combined detected disruption; no genre or listener-state classification. |
 
 The `type: pattern_break` entries mark detected disruption candidates. Check `pattern_breaks` in `<slug>_perception.json` for `time`, `type`, and (for `type: pattern_break`) `intensity`. The beat/spectral/energy values are embedded in that event’s `description`, not separate JSON component fields. The list also contains attention shifts and silence events; filter by `type` before interpreting intensity.
 
@@ -150,9 +150,9 @@ Use high/low values to locate relatively active/quiet harmonic-motion passages *
 ## Tonal anchor (`mean_tonal_anchor`)
 
 **Range:** 0.0–1.0
-**What it is:** How strongly the current window stays anchored to its tonal center. High values feel grounded or centered; low values feel wandering, suspended, or harmonically diffuse.
+**What it is:** The detected KK-profile root pitch class’s share of the local chroma total. Higher values mean more energy in that class within this window; they do not establish a persistent key center or a felt sense of home.
 
-**How it is calculated:** Krumhansl-Kessler key profile correlation identifies a local key/root, then tonal stability measures how dominant that tonic pitch class is in the local chroma profile.
+**How it is calculated:** Krumhansl-Kessler key-profile correlation selects a root for the local window; the score is that root pitch class’s share of the window’s chroma sum. It does not compare root identity across windows.
 
 ---
 
@@ -186,27 +186,27 @@ Use high/low values to locate relatively active/quiet harmonic-motion passages *
 ## Inharmonicity (`mean_inharmonicity`)
 
 **Unit:** cents
-**What it is:** How far the overtones drift from ideal harmonic positions. Higher values feel rougher, noisier, more metallic, more bell-like in the unstable sense, or more textural. Lower values feel cleaner and more tonally fused.
+**What it is:** The mean absolute cent offset of peaks matched to expected harmonic slots around an estimated fundamental. It is not a measure of perceived roughness, noise, metallic timbre, or every detected partial.
 
-**How it is calculated:** average cent deviation between detected partials and ideal harmonic-series positions.
+**How it is calculated:** average absolute cent deviation for matched harmonic slots only; unmatched peaks do not enter this mean. Interpret timbre by listening and checking other evidence.
 
 ---
 
 ## Foreground line (`mean_foreground_line`)
 
 **Range:** 0.0–1.0
-**What it is:** How much foreground pitched material is carrying the track. The field is still named `mean_foreground_line` for compatibility, but read it as pitch-extraction confidence, not proof of a literal singer. High values mean a voice or lead pitch is structurally present; low values mean the voice/lead is absent, textural, buried, unpitched, or not the main carrier.
+**What it is:** A summary of pYIN voiced probabilities. The field is still named `mean_foreground_line` for compatibility, but it does not classify a singer, prove a lead source, or measure mix dominance. Low probability can reflect weak or difficult pitch extraction, not absence of a voice.
 
 **How it is calculated:** pYIN voiced probability over time, smoothed into the melody stream.
 
 | Value | Meaning |
 |-------|---------|
-| <0.05 | Minimal / drone-like. Voice is texture, not foreground. |
-| 0.05–0.15 | Voice present but mixed into the ensemble. |
-| 0.15–0.30 | Clear vocal lead. |
-| >0.30 | Voice dominates the mix. |
+| <0.05 | Very low pYIN voiced-probability summary. |
+| 0.05–0.15 | Low pYIN voiced-probability summary. |
+| 0.15–0.30 | Moderate pYIN voiced-probability summary. |
+| >0.30 | Higher pYIN voiced-probability summary; source identity remains unknown. |
 
-Low foreground pitch evidence plus strongly negative signed stream surface balance can suggest sustained harmonic material, but does not prove purity or absence of voice. High foreground pitch evidence plus descending contour suggests a trackable pitched line moving down; confirm its source and expressive effect against audio.
+Low pitch-extraction probability plus strongly negative signed stream surface balance can suggest sustained harmonic material, but does not prove purity or absence of voice. Higher probability plus descending contour is evidence for an extracted pitch path moving down; confirm source and expressive effect against audio.
 
 ---
 
@@ -230,11 +230,11 @@ Multiple detected gaps with progressively deeper relative depth and returning be
 ## Melody Contour
 
 **Shape:** Percentage ascending / holding / descending.
-**What it is:** The average shape of the foreground pitched line: whether it rises, falls, or holds its ground over time.
+**What it is:** The average shape of the extracted pitch contour: whether it rises, falls, or holds over time. The contour does not identify a singer or lead source.
 
-Heavily holding (>60%) with high foreground pitch evidence = melody uses repetition or narrow range as expressive strategy — not a limitation.
-Heavily descending + resigned lyrics = structural confirmation of emotional content.
-Ascending contour during climax = conventional arc. Descending during what sounds like climax = tension through contradiction.
+Heavily holding (>60%) with higher pitch-extraction probability can suggest a repeated or narrow-range extracted contour; whether repetition is an expressive strategy requires listening.
+A descending extracted contour alongside lyrics that sound resigned may support an emotional reading, but does not confirm it.
+An ascending contour near a heard climax can support a familiar arc; a descending contour there might create tension through contradiction. Confirm the musical moment, source, and emotion by ear.
 
 ---
 
@@ -250,12 +250,12 @@ Ascending contour during climax = conventional arc. Descending during what sound
 | `interval_coherence` | Chroma interval relationships weighted by energy |
 | `harmonic_pull` | Track-max-normalized tonnetz velocity; relative motion only |
 | `chroma_motion` | Cosine distance between adjacent chroma frames |
-| `tonal_anchor` | Dominance of detected tonic pitch class |
+| `tonal_anchor` | Detected local KK-profile root class’s share of chroma, not key persistence |
 | `major_minor` | Major-third vs minor-third chroma energy around detected root |
 | `overtone_fit` | Matched-slot coverage × positional closeness around an estimated fundamental |
 | `overtone_density` | Fraction of eligible harmonic slots matched, including the fundamental |
-| `inharmonicity` | Cent deviation from ideal harmonic partials |
-| `mean_foreground_line` | pYIN voiced probability; foreground pitch evidence |
+| `inharmonicity` | Mean absolute cents for matched harmonic slots only |
+| `mean_foreground_line` | pYIN voiced probability; no vocal-source or mix classification |
 | `silences` / `silence_reentries` | Relative dB-floor intervals and separate return evidence |
 
 ---

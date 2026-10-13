@@ -20,11 +20,11 @@ METRICS: tuple[MetricVocabulary, ...] = (
     MetricVocabulary(
         "attention",
         "Attention",
-        "How strongly the music carries attention forward.",
+        "Beat-derived rhythmic continuity in a rolling window, not measured listener attention.",
         "Beat regularity and beat density in rolling windows.",
-        "High attention means the musical motion is easy to stay with; low attention means the track loosens, empties, or stops carrying the listener.",
-        "attention gathers, holds, releases, falls away, returns, locks in, lets go",
-        "Do not read this as subjective interest, quality, or liking. It is evidence about carried attention, not whether a listener enjoys the track.",
+        "High scores indicate regular, sufficiently dense beat evidence; low scores indicate sparse or irregular beat evidence. Either may invite a listening interpretation.",
+        "beat evidence gathers, holds, thins, returns; a listener may feel a lock or release",
+        "This is not observed engagement, subjective interest, quality, or liking. Confirm any felt grip or release by listening.",
     ),
     MetricVocabulary(
         "pattern",
@@ -272,11 +272,11 @@ METRICS: tuple[MetricVocabulary, ...] = (
     MetricVocabulary(
         "tonal_anchor",
         "Tonal anchor",
-        "How strongly a local key center holds.",
-        "Dominance of the detected tonic pitch class.",
-        "High tonal anchor means the track has a strong sense of home; low anchor means the center is weak, wandering, modal, or intentionally ambiguous.",
-        "center, home, tonal floor, loosened anchor, key center holds",
-        "Low tonal anchor is not wrong notes. Modal, folk, chromatic, and drone-based music may resist a single key center.",
+        "The detected local KK-profile root pitch class’s share of chroma energy.",
+        "KK-profile correlation selects a local root; the score is that root class’s share of the window’s chroma sum.",
+        "Higher values mean the detected root class has a larger local chroma share; lower values mean a smaller share. Neither measures key persistence or felt home.",
+        "detected root-class share, locally concentrated or spread chroma; possible center after listening",
+        "Do not infer a stable key, modulation, modality, intent, or a listener’s sense of home from this local share alone.",
     ),
     MetricVocabulary(
         "pitch_grid",
