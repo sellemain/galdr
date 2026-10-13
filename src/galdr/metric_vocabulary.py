@@ -29,11 +29,11 @@ METRICS: tuple[MetricVocabulary, ...] = (
     MetricVocabulary(
         "pattern",
         "Pattern",
-        "How intact the musical pattern feels over time.",
+        "How little beat, spectral, and energy disruption is detected over time.",
         "Inverted disruption from beat, spectral, and energy expectation failures.",
-        "High pattern means the track keeps its carried time and surface logic intact; low pattern means expectation is being disrupted.",
-        "pattern holds, breaks, re-forms, keeps its shape, violates expectation",
-        "High pattern is not boredom or rigidity. Ritual, drone, and ceremonial music may be high-pattern because consistency is the point.",
+        "High pattern indicates fewer detected disruptions; low pattern indicates more. Whether the passage feels steady or surprising requires listening.",
+        "detected pattern holds or breaks; after listening, the pulse may feel steady or interrupted",
+        "This score does not identify genre, ritual intent, or listener response. If a heard ritual or drone passage stays regular, describe that steadiness as an audio reading, not proof of purpose.",
     ),
     MetricVocabulary(
         "pulse",
@@ -164,11 +164,11 @@ METRICS: tuple[MetricVocabulary, ...] = (
     MetricVocabulary(
         "surface_balance",
         "Surface balance",
-        "Whether sonic weight sits in sustained tone or percussive attack.",
+        "Signed balance of separated harmonic-side and percussive-side energy in stream/ARC.",
         "Signed harmonic/percussive separated energy balance in stream/ARC; report surface_balance remains a legacy unsigned percussive fraction.",
-        "Negative surface balance means sustained tone, voice, drone, or harmony dominates; positive surface balance means strike, groove, attack, or percussion dominates.",
-        "harmonic warmth, percussive edge, strike, drone, tonal atmosphere, surface hardens",
-        "Surface balance depends on source separation quality. Treat it as evidence about the surface, not proof of instrumentation.",
+        "Negative signed values indicate more sustained/harmonic-side energy; positive signed values indicate more percussive-side energy.",
+        "sustained-side weight, percussive-side weight; after listening, a heard drone or strike may color the passage",
+        "HPSS balance depends on separation quality and does not identify a voice or instrument. Confirm any choir, drone, or drums by listening.",
     ),
     MetricVocabulary(
         "roughness",
@@ -317,11 +317,11 @@ METRICS: tuple[MetricVocabulary, ...] = (
     MetricVocabulary(
         "foreground_line",
         "Foreground line",
-        "How strongly a foreground pitched line is trackable.",
+        "How strongly pYIN supports a pitched path over time.",
         "pYIN voiced probability over time.",
-        "High foreground line means a pitched voice or lead thread is structurally trackable; low foreground line means it may be absent, buried, unpitched, textural, or not captured by pitch tracking.",
-        "foreground line, pitch thread, voice-like contour, lead contour, sung line emerges",
-        "Do not read this as proof of literal vocals. It is pitch-extraction evidence, and it can miss obvious human vocal presence.",
+        "High values mean higher pYIN voiced probability; low values mean weaker or uncertain pitch tracking. Neither establishes a voice, lead source, source absence, or mix position.",
+        "pitch-tracking support, extracted pitch path; after listening, describe any heard line",
+        "pYIN may miss audible voices or track non-vocal sounds; confirm source and expressive effect against audio.",
     ),
 )
 

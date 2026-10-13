@@ -5,7 +5,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from galdr.assemble import _build_metrics
+from galdr.assemble import _arc_archetype, _build_metrics, assemble_prompt
 from galdr.constants import ATTENTION_WINDOW_SEC, PRESSURE_SMOOTH_SEC
 from galdr.harmony import compute_consonance, compute_tension
 from galdr.metric_vocabulary import glossary_lines
@@ -116,3 +116,77 @@ def test_bundled_and_generated_claims_keep_evidence_separate_from_experience():
     assert "unmatched peaks do not enter this mean" in inharmonicity
     assert "not a measure of perceived roughness" in inharmonicity
     assert "half-second hops by default" in readme
+
+
+def test_three_metric_glossary_and_full_prompt_do_not_overclaim_sources_or_intent():
+    reference = (ROOT / "galdr-skill/galdr/references/metrics.md").read_text()
+    surface_reference = reference.split("## Surface balance", 1)[1].split("## Pressure", 1)[0]
+    assert "HPSS-separated harmonic-side and percussive-side energy" in surface_reference
+    assert "does not identify a voice or instrument" in surface_reference
+    assert "Strongly harmonic-side energy; source identity unknown" in surface_reference
+    assert "Choirs, strings, pads" not in surface_reference
+    skill = (ROOT / "galdr-skill/galdr/SKILL.md").read_text()
+    assert "HPSS balance does not identify voice or instruments" in skill
+    assert "harmonic dominant (warm, tonal)" not in skill
+    model = (ROOT / "docs/PERCEPTION-MODEL.md").read_text()
+    assert "percussive-side energy dominates; identify any strike or drum by listening" in model
+    readme = (ROOT / "README.md").read_text()
+    assert "It does not identify a foreground source" in readme
+
+    fields = {
+        field: "\n".join(glossary_lines([field]))
+        for field in ("pattern", "surface_balance", "foreground_line")
+    }
+    assert "does not identify genre, ritual intent, or listener response" in fields["pattern"]
+    assert "heard ritual or drone passage" in fields["pattern"]
+    assert "because consistency is the point" not in fields["pattern"]
+    assert (
+        "Negative signed values indicate more sustained/harmonic-side energy"
+        in fields["surface_balance"]
+    )
+    assert "does not identify a voice or instrument" in fields["surface_balance"]
+    assert "voice, drone, or harmony dominates" not in fields["surface_balance"]
+    assert "higher pYIN voiced probability" in fields["foreground_line"]
+    assert (
+        "Neither establishes a voice, lead source, source absence, or mix position"
+        in fields["foreground_line"]
+    )
+    assert "confirm source and expressive effect against audio" in fields["foreground_line"]
+    for overclaim in (
+        "sung line emerges",
+        "voice-like contour",
+        "pitched voice or lead thread",
+        "may be absent, buried",
+    ):
+        assert overclaim not in fields["foreground_line"]
+
+    prompt = assemble_prompt(
+        {
+            "report": {"duration_seconds": 30.0, "harmonic_weight": 0.8, "percussive_weight": 0.2},
+            "perception": {"summary": {"mean_pattern": 0.9}},
+            "melody": {"mean_foreground_line": 0.4},
+        },
+        mode="blind",
+        template="none",
+    )
+    assert "### Metric glossary" in prompt
+    for entry in fields.values():
+        assert entry in prompt
+    assert "harmonic-side energy dominant" in prompt
+    assert "surface_balance = HPSS harmonic/percussive energy balance" in prompt
+    assert "ritual lock" not in prompt
+    assert "harmonic dominant (tonal, warm)" not in prompt
+    assert "harmonic warmth vs percussive edge" not in prompt
+    archetype, guidance = _arc_archetype(
+        {
+            "total_frames": 20,
+            "frame_counts": {"held": 11},
+            "weighted": {},
+            "transitions": {},
+            "longest": [],
+            "span_count": 15,
+            "final_label": "held",
+        }
+    )
+    assert archetype == "sustained hold"
+    assert "conditional on listening" in guidance

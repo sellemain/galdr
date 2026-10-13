@@ -228,7 +228,7 @@ See [references/metrics.md](references/metrics.md) for full metric reference.
 
 **Quick read:**
 - `pattern` near 1.0 → little detected disruption; lower values → more beat/spectral/energy disruption, not proof of a listener’s state
-- `surface_balance` negative → harmonic dominant (warm, tonal); positive → percussive dominant
+- `surface_balance` negative → harmonic-side energy dominant; positive → percussive-side energy dominant. HPSS balance does not identify voice or instruments; confirm heard sources by listening.
 - This signed rule applies to stream/ARC and `surface_balance_signed`; legacy report/catalog `surface_balance` is an unsigned percussive fraction.
 - `chroma_motion_semantics: absolute_cosine_distance_v1` marks absolute adjacent-frame motion; untagged older values were track-relative and must not be compared directly.
 - `pitch_grid` is 12-class chroma concentration, not tuning accuracy; `overtone_fit` combines matched-slot coverage and closeness, not purity.

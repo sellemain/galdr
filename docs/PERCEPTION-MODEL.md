@@ -38,7 +38,7 @@ Galdr keeps three layers separate:
 | `weight` | Weight | weight, drag, suspension, or room-pressure arrives |
 | `weight_arc` | Weight arc | where the track puts macro weight over time |
 | `pressure` | Pressure | pressure builds, releases, sustains, or empties |
-| `surface_balance` | Surface balance | weight sits in sustained tone or percussive attack |
+| `surface_balance` | Surface balance | signed harmonic-side versus percussive-side energy |
 | `harmonic_pull` | Harmonic pull | tonnetz movement relative to this track’s own peak |
 | `chroma_motion` | Chroma motion | harmonic color changes over time |
 | `tonal_anchor` | Tonal anchor | detected local root-class share, not key persistence |
@@ -233,7 +233,7 @@ Stream values are time-indexed signal-derived samples named for possible listene
 - **positive `pressure`** → pressure is coming forward
 - **negative `pressure`** → pressure is releasing
 - **negative `surface_balance`** → sustained/harmonic-side energy dominates; identify any voice or drone by listening
-- **positive `surface_balance`** → strike, groove, attack, or percussion dominates
+- **positive `surface_balance`** → percussive-side energy dominates; identify any strike or drum by listening
 - **high `surface_evidence.roughness` / `roughness_state: grained|abrasive`** → the surface is grainy, saturated, noisy, or inharmonic; not automatically heavy
 - **high `surface_evidence.band_pressure` / `pressure_state: pressurized`** → low/body-band weight is present; confirm with loudness motion and body evidence before writing that the track feels pressurized
 - **high `surface_evidence.punch`** → peak snap rises above local body; confirm with loudness/body context before writing impact, because quiet attacks can be numerically punchy

@@ -244,7 +244,7 @@ For OpenClaw users, galdr is published on ClawHub: <https://clawhub.ai/sellemain
 
 ## Limitations
 
-- Melody tracking assumes one dominant foreground pitch; dense/polyphonic passages can confuse it.
+- Melody tracking estimates a single pitch path; dense/polyphonic passages can confuse it. It does not identify a foreground source.
 - Pitch-class and key evidence use 12-bin Western chroma references; `pitch_grid` measures concentration across those bins, not intonation or tuning accuracy. Modal, microtonal, or noisy material needs care.
 - Chord names are optional. The default analysis focuses on pressure, pull, stability, contour, surface, and resonance.
 - Structural evidence supports interpretation. Emotional claims need corroboration.

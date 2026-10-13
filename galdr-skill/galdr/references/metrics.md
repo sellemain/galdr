@@ -59,7 +59,7 @@ A regular beat can coexist with an unusual meter, but this score alone does not 
 ## Surface balance (`surface_balance`, `mean_surface_balance`)
 
 **Range:** -1.0 to 1.0
-**What it is:** Where the track's weight sits between sustained harmonic sound and percussive impact. Negative values feel more tonal, vocal, droning, or atmospheric; positive values feel more struck, rhythmic, attack-heavy, or drum-forward.
+**What it is:** The signed balance of HPSS-separated harmonic-side and percussive-side energy. Negative values indicate more sustained/harmonic-side energy; positive values indicate more percussive-side energy. The score does not identify a voice or instrument.
 
 **How it is calculated:** harmonic/percussive source separation energy, smoothed into the perception stream. Very low total energy is treated as neutral so silence does not pretend to have a surface-balance claim.
 
@@ -69,13 +69,13 @@ The stream and ARC use the signed convention. Full-track report and old catalog 
 
 | Value | Meaning |
 |-------|---------|
-| < -0.5 | Strongly harmonic. Warm, tonal, sustained. Choirs, strings, pads. |
-| -0.5 to -0.2 | Harmonic dominant with surface detail. |
-| -0.2 to 0.2 | Balanced. Mixed character. |
-| 0.2 to 0.5 | Percussive with harmonic content. |
-| > 0.5 | Strongly percussive. Drum-forward, rhythmic emphasis. |
+| < -0.5 | Strongly harmonic-side energy; source identity unknown. |
+| -0.5 to -0.2 | Harmonic-side energy dominant. |
+| -0.2 to 0.2 | Similar harmonic-side and percussive-side energy. |
+| 0.2 to 0.5 | Percussive-side energy dominant. |
+| > 0.5 | Strongly percussive-side energy; source identity unknown. |
 
-Deepening negative surface balance across a track = harmonic weight increasing (dissolution, closing, ending accumulation).
+Deepening negative signed surface balance across a track indicates increasing harmonic-side weight relative to percussive-side weight. A heard choir, drone, or closing dissolution is a possible listening reading, not an HPSS classification.
 
 ---
 
@@ -206,7 +206,7 @@ Use high/low values to locate relatively active/quiet harmonic-motion passages *
 | 0.15–0.30 | Moderate pYIN voiced-probability summary. |
 | >0.30 | Higher pYIN voiced-probability summary; source identity remains unknown. |
 
-Low pitch-extraction probability plus strongly negative signed stream surface balance can suggest sustained harmonic material, but does not prove purity or absence of voice. Higher probability plus descending contour is evidence for an extracted pitch path moving down; confirm source and expressive effect against audio.
+Strongly negative signed stream surface balance indicates more sustained/harmonic-side energy even when pitch extraction is weak. Neither score proves purity, source identity, or absence of voice. Higher pYIN probability plus descending contour supports an extracted pitch path moving down; confirm source and expressive effect against audio.
 
 ---
 
