@@ -31,7 +31,7 @@ docker run --rm \
 
 The result is written to `analysis/song/`. A successful analysis includes `galdr-complete.json`. Its absence means the run stopped or failed before all requested modules completed; inspect or regenerate the directory rather than treating it as complete.
 
-Each run writes into a hidden sibling staging directory and promotes it to `analysis/<slug>/` only after success. A cancelled container may leave a hidden `.slug.tmp-*` directory, but it cannot expose partial output at the canonical track path. A failed rerun leaves the previous completed track directory intact.
+Each run writes into a hidden sibling staging directory before promotion to `analysis/<slug>/`. A cancelled container may leave a hidden `.slug.tmp-*` directory; incomplete staged output is not promoted. A failure before promotion leaves the previous completed directory intact. For an existing result, promotion renames that directory to a backup, then renames staging into place. Readers may briefly find the canonical path absent between renames. On ordinary promotion failure Galdr attempts to restore the backup, but interruption or failed restoration can leave the canonical path absent; promotion is not crash-durable.
 
 On a successful rerun, only an existing regular `context.json` is carried forward as opaque bytes. This keeps fetched lyrics, source metadata, and frame descriptions even if the JSON is currently malformed; a missing context stays missing. Old generated reports, plots, streams, indexes, and completion markers are replaced, not copied. A symlink, directory, or other non-regular `context.json`, or a failed context copy, aborts promotion and leaves the previous track directory unchanged.
 

@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] (0.7.2 source candidate)
+## [0.7.2]
 
-This entry describes source preparation; the 0.7.2 package, skill, and container artifacts have not been published.
+This section describes the 0.7.2 source changes. Release pages and registries establish artifact availability; package, skill, and container publication may occur separately.
 
 ### Changed
 - Refresh compatible locked dependencies, including the audio analysis, catalog, optional AI adapter, and development toolchains.
@@ -17,7 +17,7 @@ This entry describes source preparation; the 0.7.2 package, skill, and container
 ### Fixed
 - Bind optional audio-witness packets to stored analysis track labels and source-byte SHA-256 metadata during assembly, rejecting known conflicts. Missing or legacy identity is explicitly partial or unverified; matching metadata does not authenticate a witness or prove the exact decoded audio bytes.
 - Stage prompt and provenance file outputs before replacement; on ordinary write failure, attempt to restore prior files and report any retained recovery backup if rollback fails. This is not a crash-durable multi-file transaction.
-- Preserve fetched and annotated `context.json` across successful `listen` reanalysis, including the documented `fetch --analyze` flow; generated analysis artifacts still replace the previous result atomically.
+- Preserve fetched and annotated `context.json` across successful `listen` reanalysis, including the documented `fetch --analyze` flow. Generated analysis is staged, then promoted with two sequential renames; readers may briefly find the canonical path absent. Failed promotion attempts to restore the prior directory, without crash-durability guarantees.
 - Correct `chroma_motion` to preserve absolute windowed adjacent-chroma cosine distance. New harmony summaries and stream entries carry `chroma_motion_semantics: absolute_cosine_distance_v1`; older untagged, track-normalized values require re-analysis before comparison.
 - Keep report/catalog `surface_balance` as its historical unsigned percussive fraction while adding explicit `percussive_fraction` and `surface_balance_signed`; stream and ARC retain signed balance. Existing catalogs are not rewritten.
 - Derive pressure summary percentages from active stream `pressure_state` labels, excluding silence/unknown. New summaries carry `pressure_summary_semantics: stream_labels_active_v1`; old untagged percentages remain legacy values. ARC uses a separate coarse pressure classification.
@@ -30,7 +30,7 @@ This entry describes source preparation; the 0.7.2 package, skill, and container
 - An official non-root Docker runtime with bind-mounted workspace storage, disposable cache support, CI smoke coverage, and immutable GHCR release tags.
 - Environment overrides for audio, analysis, and catalog directories, plus a `galdr-complete.json` marker written only after requested analysis modules finish successfully.
 - Matching GitLab and GitHub quality gates for Ruff formatting, the supported Python matrix, dependency vulnerabilities, committed secrets, and filesystem or configuration vulnerabilities.
-- Atomic analysis promotion: each listen run writes to a hidden sibling directory and replaces `analysis/<slug>/` only after successful completion, preserving the last good result when a rerun fails.
+- Staged analysis promotion: each listen run writes to a hidden sibling directory before renaming the prior `analysis/<slug>/` aside and moving the staged result into place. Failures before promotion preserve the prior result; failed promotion attempts restoration. The canonical path can be briefly absent between renames, and promotion is not crash-durable.
 
 ### Documentation
 - Added Docker quick starts, storage and ownership guidance, worker mount examples, concurrency boundaries, and container-specific upgrade instructions.
