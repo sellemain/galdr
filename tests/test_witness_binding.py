@@ -382,6 +382,13 @@ def test_cli_listen_stamps_same_analyzed_bytes_across_modules(tmp_path):
             assert payload["source"]["audio_path"] == str(audio)
         else:
             assert "audio_path" not in payload["source"]
+    from galdr.assemble import assemble_prompt_from_disk
+
+    binding = {}
+    assemble_prompt_from_disk(
+        "demo", root, mode="blind", witness_packet=packet(digest=digest), binding_out=binding
+    )
+    assert binding["status"] == "metadata_hash_match"
 
 
 def test_matching_packet_hash_does_not_hide_hashless_legacy_module():
@@ -507,4 +514,87 @@ def test_loaded_missing_module_none_is_not_malformed(tmp_path):
         witness_packet=packet(digest="a" * 64),
         binding_out=binding,
     )
+    assert binding["status"] == "metadata_hash_match"
+
+
+@pytest.mark.parametrize("contents", ["{bad json", "null"])
+def test_present_uninspectable_module_rejected_on_disk_and_cli(tmp_path, contents):
+    from galdr.assemble import assemble_prompt_from_disk, load_analysis
+
+    digest = "a" * 64
+    write_analysis(tmp_path, analysis(digest=digest))
+    broken = tmp_path / "demo" / "demo_harmony.json"
+    broken.write_text(contents)
+    # Legacy/no-witness callers retain the graceful loader behavior.
+    assert load_analysis("demo", tmp_path)["harmony"] is None
+    assert "Witness source binding" not in assemble_prompt_from_disk("demo", tmp_path, mode="blind")
+    with pytest.raises(ValueError, match="harmony.*malformed"):
+        assemble_prompt_from_disk(
+            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
+        )
+
+    witness = tmp_path / "witness.json"
+    witness.write_text(json.dumps(packet(digest=digest)))
+    output = tmp_path / "prompt.md"
+    output.write_text("old prompt")
+    provenance = tmp_path / "provenance.json"
+    provenance.write_text("old provenance")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "galdr",
+            "assemble",
+            "demo",
+            "--analysis-dir",
+            str(tmp_path),
+            "--mode",
+            "blind",
+            "--witness-packet",
+            str(witness),
+            "--output",
+            str(output),
+            "--provenance-output",
+            str(provenance),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode != 0 and "harmony" in result.stderr
+    assert output.read_text() == "old prompt"
+    assert provenance.read_text() == "old provenance"
+
+
+def test_loaded_top_level_module_without_track_is_partial_direct_and_disk(tmp_path):
+    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    data["harmony"] = {"source": {"audio_sha256": digest}}
+    binding = {}
+    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
+    assert binding["status"] == "metadata_hash_match_partial"
+    write_analysis(tmp_path, data)
+    binding = {}
+    assemble_prompt_from_disk(
+        "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest), binding_out=binding
+    )
+    assert binding["status"] == "metadata_hash_match_partial"
+
+
+def test_nested_perception_stream_without_track_keeps_full_match():
+    from galdr.assemble import assemble_prompt
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    data["perception"] = {
+        "track": "demo",
+        "source": {"audio_sha256": digest},
+        "stream_metadata": {"source": {"audio_sha256": digest}},
+    }
+    binding = {}
+    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
     assert binding["status"] == "metadata_hash_match"

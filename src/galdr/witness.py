@@ -213,6 +213,7 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
     tracks: set[str] = set()
     hashes: set[str] = set()
     hashless_modules = 0
+    trackless_modules = 0
     for module, payload in analysis.items():
         # Disk loading uses None for absent modules; a present malformed module
         # cannot be silently skipped while claiming a full metadata match.
@@ -220,6 +221,8 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
             continue
         if not isinstance(payload, dict):
             raise ValueError(f"analysis {module} payload is malformed")
+        if payload.get("track") is None:
+            trackless_modules += 1
         items = [(module, payload)]
         if "stream_metadata" in payload:
             stream = payload["stream_metadata"]
@@ -254,7 +257,7 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
     if witness_hash is not None and analysis_hash is not None and witness_hash != analysis_hash:
         raise ValueError("witness audio SHA-256 does not match analyzed source audio SHA-256")
     if witness_hash is not None and analysis_hash is not None:
-        if hashless_modules or analysis_slug is None:
+        if hashless_modules or trackless_modules or analysis_slug is None:
             status = "metadata_hash_match_partial"
             message = (
                 "Stored source hashes match the packet, but some analysis identity is missing; "
