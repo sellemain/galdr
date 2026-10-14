@@ -46,7 +46,7 @@ docker run --rm \
   fetch '<youtube-url>' --analyze
 ```
 
-Network access is only needed for fetches and optional external context or Inner Ear providers. Local analysis is offline.
+Local analysis and prompt assembly do not need network access. Fetch, optional frame downloads/descriptions, Inner Ear uploads, and dependency updates can use it; see [SECURITY.md](../SECURITY.md) for the data sent and limits.
 
 ## Separate mounts for workers
 

@@ -1,11 +1,13 @@
 # Security Policy
 
-## Supported Versions
+## Release Status
 
-| Version | Supported |
-|---------|-----------|
-| 0.2.x   | ✅ Yes    |
-| < 0.2   | ❌ No     |
+| Version | Status |
+|---------|--------|
+| 0.7.1 | Latest published release |
+| 0.7.2 | Unreleased source candidate; package, skill, and container artifacts are not yet published |
+
+Report vulnerabilities affecting either the published release or current source. This table describes release status, not a maintenance or end-of-life schedule for other versions.
 
 ## Reporting a Vulnerability
 
@@ -23,11 +25,17 @@ Include:
 
 You'll receive an acknowledgment within 48 hours. If the issue is confirmed, a patch will be released as quickly as possible (typically within 7 days for high-severity issues).
 
-## Scope
+## Data and Network Behavior
 
-galdr is a local audio analysis tool. It makes outbound network requests to:
-- **YouTube** (via yt-dlp) — audio/metadata download
-- **Genius** — lyric lookup
-- **Wikipedia** — artist/song context
+`galdr listen` analyzes a local audio file with local signal-processing modules; the Python `listen()` API does likewise. `galdr assemble` reads local analysis/context and prints or writes a prompt. These paths do not themselves upload audio to a model. Local results, fetched context, and generated prompts may contain sensitive material; review them before sharing or piping a prompt to another tool.
 
-All user-supplied URLs are validated against a strict allowlist before being passed to subprocesses. All user-supplied slugs are validated against `[A-Za-z0-9._-]+` before filesystem use.
+Network access depends on the operation:
+
+- `galdr fetch` uses yt-dlp for YouTube metadata, audio, and captions when given a YouTube URL. Unless disabled, it also queries YouTube Music for timed lyrics, Genius using artist/title search terms, and Wikipedia for artist/song context. `--cookies-from-browser` explicitly passes a selected browser profile's cookies to yt-dlp. A YouTube challenge failure can trigger a logged yt-dlp retry that downloads EJS components from GitHub. yt-dlp and its extractors may contact media hosts or follow redirects beyond the initial URL.
+- `galdr frames` can download video through yt-dlp when given `--url`. With `OPENAI_API_KEY`, frame description requests send extracted PNG frames plus track name, timestamps, and brief structural-event context to OpenAI. Without that key, descriptions are skipped; `--dry-run` only plans frames.
+- `galdr inner-ear` is an explicit model-audio operation. It sends the selected audio file and listening contract to Gemini or OpenRouter; OpenRouter may route to its selected model provider. Gemini uses a temporary file upload and Galdr attempts deletion afterward, but provider retention and deletion are not guaranteed by Galdr.
+- `galdr update-deps` explicitly invokes the package installer to update yt-dlp. A caller that sends an assembled prompt to an external model sends whatever context that prompt contains under that tool's own network and data policies.
+
+These are operation descriptions, not an exhaustive destination list or a network firewall. Third-party libraries, model providers, user-selected model IDs, and caller-configured tools/endpoints have their own behavior. Run with network isolation if an enforceable no-egress boundary is required.
+
+CLI analysis, fetch, assembly, and frame commands validate track slugs; `fetch_track()` and the frame workflow also validate slugs. The Python `listen()` API and other direct library calls do not all enforce those checks, so validate untrusted names and paths before passing them in. URLs passed to yt-dlp's YouTube metadata/download paths receive a YouTube-link shape check. That check does not constrain every user-supplied URL, redirect, or downstream request and is not a strict destination allowlist.
