@@ -223,6 +223,10 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
             raise ValueError(f"analysis {module} payload is malformed")
         if payload.get("track") is None:
             trackless_modules += 1
+        # Prompt assembly consumes a non-empty perception stream. Without its
+        # own metadata, that contributing artifact has no comparable source hash.
+        if module == "perception" and payload.get("stream") and "stream_metadata" not in payload:
+            hashless_modules += 1
         items = [(module, payload)]
         if "stream_metadata" in payload:
             stream = payload["stream_metadata"]

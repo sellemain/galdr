@@ -598,3 +598,124 @@ def test_nested_perception_stream_without_track_keeps_full_match():
     binding = {}
     assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
     assert binding["status"] == "metadata_hash_match"
+
+
+def test_rendered_raw_perception_stream_without_source_metadata_is_partial_direct_disk_and_cli(
+    tmp_path,
+):
+    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    data["perception"] = {
+        "track": "demo",
+        "source": {"audio_sha256": digest},
+        "stream": [{"event": "switch", "t": 1}],
+    }
+    direct_binding = {}
+    direct_prompt = assemble_prompt(
+        data, mode="blind", witness_packet=packet(digest=digest), binding_out=direct_binding
+    )
+    assert "switch" in direct_prompt
+    assert direct_binding["status"] == "metadata_hash_match_partial"
+
+    write_analysis(
+        tmp_path,
+        {
+            "report": data["report"],
+            "perception": {"track": "demo", "source": {"audio_sha256": digest}},
+        },
+    )
+    (tmp_path / "demo" / "demo_stream.json").write_text(json.dumps(data["perception"]["stream"]))
+    disk_binding = {}
+    disk_prompt = assemble_prompt_from_disk(
+        "demo",
+        tmp_path,
+        mode="blind",
+        witness_packet=packet(digest=digest),
+        binding_out=disk_binding,
+    )
+    assert "switch" in disk_prompt
+    assert disk_binding["status"] == "metadata_hash_match_partial"
+
+    witness_path = tmp_path / "witness.json"
+    witness_path.write_text(json.dumps(packet(digest=digest)))
+    output_path = tmp_path / "prompt.md"
+    provenance_path = tmp_path / "provenance.json"
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "galdr",
+            "assemble",
+            "demo",
+            "--analysis-dir",
+            str(tmp_path),
+            "--mode",
+            "blind",
+            "--witness-packet",
+            str(witness_path),
+            "--output",
+            str(output_path),
+            "--provenance-output",
+            str(provenance_path),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "switch" in output_path.read_text()
+    assert "metadata_hash_match_partial" in output_path.read_text()
+    assert (
+        json.loads(provenance_path.read_text())["witness"]["binding"]["status"]
+        == "metadata_hash_match_partial"
+    )
+
+
+def test_empty_ignored_perception_stream_without_metadata_keeps_full_match():
+    from galdr.assemble import assemble_prompt
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    data["perception"] = {"track": "demo", "source": {"audio_sha256": digest}, "stream": []}
+    binding = {}
+    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
+    assert binding["status"] == "metadata_hash_match"
+
+
+def test_wrapped_perception_stream_hash_conflict_still_rejected_direct_and_disk(tmp_path):
+    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    data["perception"] = {
+        "track": "demo",
+        "source": {"audio_sha256": digest},
+        "stream": [{"event": "switch", "t": 1}],
+        "stream_metadata": {"source": {"audio_sha256": "b" * 64}},
+    }
+    with pytest.raises(ValueError, match="analysis modules disagree on source"):
+        assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest))
+
+    write_analysis(
+        tmp_path,
+        {
+            "report": data["report"],
+            "perception": {"track": "demo", "source": {"audio_sha256": digest}},
+        },
+    )
+    (tmp_path / "demo" / "demo_stream.json").write_text(
+        json.dumps(
+            {
+                "source": {"audio_sha256": "b" * 64},
+                "stream": data["perception"]["stream"],
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="analysis modules disagree on source"):
+        assemble_prompt_from_disk(
+            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
+        )
