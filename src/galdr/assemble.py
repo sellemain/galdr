@@ -44,6 +44,7 @@ from .salience import synthesize_salience
 from .captions import dedup_captions_with_timestamps, parse_vtt
 from .witness import (
     HEARING_STREAM_SCHEMA,
+    bind_witness_packet,
     INNER_EAR_PACKET_SCHEMA,
     validate_witness_packet,
     witness_kind,
@@ -195,30 +196,36 @@ def _append_lens(base: str, lens: str, docs_dir: Path | None = None) -> str:
 # ─── Loaders ──────────────────────────────────────────────────────────────────
 
 
-def _load_json(path: Path) -> dict | None:
-    if path.exists():
+def _load_json(path: Path, *, strict: bool = False) -> dict | None:
+    if path.exists() or (strict and path.is_symlink()):
         try:
-            return json.loads(path.read_text())
-        except Exception:
+            payload = json.loads(path.read_text())
+        except Exception as exc:
+            if strict:
+                raise ValueError(f"analysis {path.name} is malformed or unreadable: {exc}") from exc
             return None
+        if strict and payload is None:
+            raise ValueError(f"analysis {path.name} is malformed: JSON null is not a module")
+        return payload
     return None
 
 
-def load_analysis(slug: str, analysis_dir: Path) -> dict:
+def load_analysis(slug: str, analysis_dir: Path, *, strict: bool = False) -> dict:
     """Load all galdr analysis files for a track slug.
 
     Files are named {slug}_{module}.json (e.g. 7-helvegen_report.json).
     Returns a dict with keys: report, perception, harmony, melody, overtone.
     Missing files produce None values — callers must handle gracefully.
+    With strict=True, a present unreadable or null file is rejected for witness binding.
     """
     d = analysis_dir / slug
     modules = ["report", "perception", "harmony", "melody", "overtone"]
-    analysis = {m: _load_json(d / f"{slug}_{m}.json") for m in modules}
+    analysis = {m: _load_json(d / f"{slug}_{m}.json", strict=strict) for m in modules}
 
     # The perception summary and sampled stream are written as separate files.
     # Attach the stream for prompt assembly so local listening events can be
     # exposed alongside macro structural events.
-    stream = _load_json(d / f"{slug}_stream.json")
+    stream = _load_json(d / f"{slug}_stream.json", strict=strict)
     if stream and isinstance(analysis.get("perception"), dict):
         if isinstance(stream, dict) and isinstance(stream.get("stream"), list):
             analysis["perception"].setdefault(
@@ -1573,6 +1580,8 @@ def assemble_prompt(
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
+    binding_out: dict | None = None,
+    expected_slug: str | None = None,
 ) -> str:
     """Assemble a model prompt from analysis data and optional context.
 
@@ -1592,6 +1601,8 @@ def assemble_prompt(
     Returns:
         Complete prompt string ready to send to a model.
     """
+    if binding_out is not None:
+        binding_out.clear()
     if mode not in MODES:
         raise ValueError(f"Unknown mode '{mode}'. Choose from: {', '.join(MODES)}")
     if template == "inner-ear":
@@ -1599,8 +1610,12 @@ def assemble_prompt(
         if not prompt:
             raise ValueError("Inner Ear prompt is unavailable")
         return prompt.strip()
+    binding = None
     if witness_packet is not None:
         witness_packet = validate_witness_packet(witness_packet)
+        binding = bind_witness_packet(witness_packet, analysis, expected_slug=expected_slug)
+        if binding_out is not None:
+            binding_out.update(binding)
     vocal_timing_packet = validate_vocal_timing(vocal_timing_packet)
 
     flags = MODES[mode]
@@ -1646,6 +1661,7 @@ def assemble_prompt(
             sections.append(frames)
 
     if witness_packet:
+        sections.append(f"Witness source binding ({binding['status']}): {binding['message']}")
         sections.append(_build_witness_packet(witness_packet))
 
     return "\n\n".join(sections)
@@ -1660,6 +1676,7 @@ def assemble_prompt_from_disk(
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
+    binding_out: dict | None = None,
 ) -> str:
     """Assemble a prompt by loading data from disk for a given slug.
 
@@ -1687,7 +1704,7 @@ def assemble_prompt_from_disk(
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
         )
-    analysis = load_analysis(slug, analysis_dir)
+    analysis = load_analysis(slug, analysis_dir, strict=witness_packet is not None)
     context = load_context(slug, analysis_dir)
     if mode in {"full", "lyrics"}:
         context = _augment_context_with_caption_file(slug, analysis_dir, context)
@@ -1702,4 +1719,6 @@ def assemble_prompt_from_disk(
         lens=lens,
         witness_packet=witness_packet,
         vocal_timing_packet=vocal_timing_packet,
+        expected_slug=slug,
+        binding_out=binding_out,
     )

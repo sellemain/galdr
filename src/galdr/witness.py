@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import __version__
@@ -27,10 +28,15 @@ def validate_witness_packet(packet: Any) -> dict:
 
     schema = packet.get("schema")
     if schema == INNER_EAR_PACKET_SCHEMA:
-        return _validate_inner_ear_packet(packet)
-    if schema == HEARING_STREAM_SCHEMA:
-        return _validate_hearing_stream(packet)
-    raise ValueError("witness packet schema must be one of: " + ", ".join(sorted(WITNESS_SCHEMAS)))
+        validated = _validate_inner_ear_packet(packet)
+    elif schema == HEARING_STREAM_SCHEMA:
+        validated = _validate_hearing_stream(packet)
+    else:
+        raise ValueError(
+            "witness packet schema must be one of: " + ", ".join(sorted(WITNESS_SCHEMAS))
+        )
+    witness_identity(validated)
+    return validated
 
 
 def _validate_inner_ear_packet(packet: dict) -> dict:
@@ -171,8 +177,110 @@ def witness_kind(packet: dict) -> str:
     return "unknown"
 
 
+_SHA256 = re.compile(r"[0-9a-fA-F]{64}\Z")
+
+
+def _hash(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not _SHA256.fullmatch(value):
+        raise ValueError(f"{label} must be a 64-character hexadecimal SHA-256")
+    return value.lower()
+
+
+def witness_identity(packet: dict) -> tuple[str, str | None]:
+    """Return packet-asserted slug and optional source-byte hash."""
+    if packet["schema"] == INNER_EAR_PACKET_SCHEMA:
+        subject = packet["subject"]
+        return subject["slug"].strip(), (
+            _hash(subject["audio_sha256"], "witness subject.audio_sha256")
+            if "audio_sha256" in subject
+            else None
+        )
+    return packet["track"].strip(), (
+        _hash(packet["audio_sha256"], "hearing stream audio_sha256")
+        if "audio_sha256" in packet
+        else None
+    )
+
+
+def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None = None) -> dict:
+    """Reject known conflicts; report what identity evidence was actually comparable.
+
+    Only stored analysis metadata is consulted. File paths inside either artifact
+    are never dereferenced, and equality of asserted hashes is not authenticity.
+    """
+    packet = validate_witness_packet(packet)
+    witness_slug, witness_hash = witness_identity(packet)
+    tracks: set[str] = set()
+    hashes: set[str] = set()
+    hashless_modules = 0
+    trackless_modules = 0
+    for module, payload in analysis.items():
+        # Disk loading uses None for absent modules; a present malformed module
+        # cannot be silently skipped while claiming a full metadata match.
+        if payload is None:
+            continue
+        if not isinstance(payload, dict):
+            raise ValueError(f"analysis {module} payload is malformed")
+        if payload.get("track") is None:
+            trackless_modules += 1
+        # Prompt assembly consumes a non-empty perception stream. Without its
+        # own metadata, that contributing artifact has no comparable source hash.
+        if module == "perception" and payload.get("stream") and "stream_metadata" not in payload:
+            hashless_modules += 1
+        items = [(module, payload)]
+        if "stream_metadata" in payload:
+            stream = payload["stream_metadata"]
+            if not isinstance(stream, dict):
+                raise ValueError(f"analysis {module} stream metadata is malformed")
+            items.append((f"{module} stream", stream))
+        for label, item in items:
+            track = item.get("track")
+            if track is not None:
+                if not isinstance(track, str) or not track.strip():
+                    raise ValueError(f"analysis {label} track is malformed")
+                tracks.add(track.strip())
+            source = item.get("source")
+            if isinstance(source, dict) and source.get("audio_sha256") is not None:
+                hashes.add(_hash(source["audio_sha256"], f"analysis {label} source.audio_sha256"))
+            else:
+                hashless_modules += 1
+    if expected_slug is not None and witness_slug != expected_slug:
+        raise ValueError(
+            f"witness track '{witness_slug}' does not match requested analysis slug '{expected_slug}'"
+        )
+    if len(tracks) > 1:
+        raise ValueError("analysis modules disagree on track identity")
+    if len(hashes) > 1:
+        raise ValueError("analysis modules disagree on source audio SHA-256")
+    analysis_slug = next(iter(tracks), None)
+    analysis_hash = next(iter(hashes), None)
+    if analysis_slug is not None and witness_slug != analysis_slug:
+        raise ValueError(
+            f"witness track '{witness_slug}' does not match analysis track '{analysis_slug}'"
+        )
+    if witness_hash is not None and analysis_hash is not None and witness_hash != analysis_hash:
+        raise ValueError("witness audio SHA-256 does not match analyzed source audio SHA-256")
+    if witness_hash is not None and analysis_hash is not None:
+        if hashless_modules or trackless_modules or analysis_slug is None:
+            status = "metadata_hash_match_partial"
+            message = (
+                "Stored source hashes match the packet, but some analysis identity is missing; "
+                "track or audio bytes remain unverified. This is not proof of authenticity."
+            )
+        else:
+            status = "metadata_hash_match"
+            message = "Packet and analysis assert the same source-byte SHA-256; this is not proof of authenticity."
+    elif analysis_slug is not None:
+        status = "identity_only_audio_unverified"
+        message = "Track labels match, but source audio bytes could not be compared."
+    else:
+        status = "unverified"
+        message = "Analysis has no comparable track or source-byte identity."
+    return {"status": status, "message": message}
+
+
 def assembly_provenance(
-    packet: dict | None = None, vocal_timing_packet: dict | None = None
+    packet: dict | None = None, vocal_timing_packet: dict | None = None, binding: dict | None = None
 ) -> dict:
     """Return exact Galdr and optional witness provenance for a generated document."""
     result = {
@@ -191,6 +299,10 @@ def assembly_provenance(
             value = packet.get(field) or packet_witness.get(field)
             if isinstance(value, str) and value.strip():
                 witness[field] = value.strip()
+        witness["binding"] = binding or {
+            "status": "unverified",
+            "message": "No analysis identity was supplied to this provenance call.",
+        }
         result["witness"] = witness
     if vocal_timing_packet is not None:
         timing = {

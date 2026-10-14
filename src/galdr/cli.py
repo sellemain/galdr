@@ -582,6 +582,64 @@ def cmd_fetch(args):
     print(f"{'─' * 50}\n")
 
 
+def _write_assembly_outputs(outputs):
+    """Stage every requested document before publishing either one."""
+    targets = [Path(path) for path, _ in outputs]
+    if len({path.resolve() for path in targets}) != len(targets):
+        raise ValueError("prompt and provenance outputs must be different paths")
+    # A symlink must not be silently replaced (or followed to an unintended target).
+    if any(target.is_symlink() for target in targets):
+        raise ValueError("assembly output symlinks are not supported")
+    staged = []
+    backups = {}
+    published = []
+    retained_backups = set()
+    try:
+        for target, content in outputs:
+            target = Path(target)
+            fd, name = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+            staged.append((target, Path(name)))
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            if target.exists():
+                os.chmod(name, stat.S_IMODE(target.stat().st_mode))
+        for target, _ in staged:
+            if target.exists():
+                fd, name = tempfile.mkstemp(prefix=f".{target.name}.backup.", dir=target.parent)
+                os.close(fd)
+                backup = Path(name)
+                backups[target] = backup
+                shutil.copy2(target, backup)
+        for target, temporary in staged:
+            os.replace(temporary, target)
+            published.append(target)
+    except Exception:
+        for target in reversed(published):
+            backup = backups.get(target)
+            try:
+                if backup and backup.exists():
+                    os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError as rollback_error:
+                if backup and backup.exists():
+                    retained_backups.add(backup)
+                    print(
+                        f"Rollback incomplete for {target}; recovery backup retained at {backup}: "
+                        f"{rollback_error}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(f"Rollback incomplete for {target}: {rollback_error}", file=sys.stderr)
+        raise
+    finally:
+        for _, temporary in staged:
+            temporary.unlink(missing_ok=True)
+        for backup in backups.values():
+            if backup not in retained_backups:
+                backup.unlink(missing_ok=True)
+
+
 def cmd_assemble(args):
     """Assemble a model prompt from context + galdr analysis data."""
     from pathlib import Path
@@ -614,6 +672,7 @@ def cmd_assemble(args):
             sys.exit(1)
 
     try:
+        binding = {}
         prompt = assemble_prompt_from_disk(
             slug=_validate_slug(args.slug),
             analysis_dir=analysis_dir,
@@ -623,24 +682,25 @@ def cmd_assemble(args):
             lens=args.lens,
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
+            binding_out=binding,
         )
+        included_witness = witness_packet if binding else None
+        outputs = []
         if args.output:
-            Path(args.output).write_text(prompt)
+            outputs.append((args.output, prompt))
+        if args.provenance_output:
+            provenance = assembly_provenance(
+                included_witness, vocal_timing_packet, binding=binding or None
+            )
+            outputs.append((args.provenance_output, json.dumps(provenance, indent=2) + "\n"))
+        _write_assembly_outputs(outputs)
+        if args.output:
             print(f"[assemble] Prompt written to {args.output}", file=sys.stderr)
         else:
             print(prompt)
         if args.provenance_output:
-            provenance_path = Path(args.provenance_output)
-            provenance_path.write_text(
-                json.dumps(assembly_provenance(witness_packet, vocal_timing_packet), indent=2)
-                + "\n",
-                encoding="utf-8",
-            )
-            print(
-                f"[assemble] Provenance written to {provenance_path}",
-                file=sys.stderr,
-            )
-    except ValueError as e:
+            print(f"[assemble] Provenance written to {args.provenance_output}", file=sys.stderr)
+    except (ValueError, OSError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 

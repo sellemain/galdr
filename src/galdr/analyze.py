@@ -26,7 +26,7 @@ from .constants import (
     ENERGY_ARC_SEGMENTS,
     NULL_SIGNAL_RMS_THRESHOLD,
 )
-from .audio_context import AudioContext, load_audio_context
+from .audio_context import AudioContext, analyzed_source, load_audio_context
 from .tempo import estimate_metric_tension, estimate_tempo_profile, windowed_beat_tempos
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -596,6 +596,7 @@ def analyze_track(
     print("  Harmonic-percussive separation...")
 
     report = compute_track_features(y, sr, track_name)
+    report["source"] = analyzed_source(ctx)
 
     # Null signal guard: skip all I/O — no files written, no visualizations.
     if report.get("null_signal"):

@@ -1404,6 +1404,10 @@ def test_assembly_provenance_records_inner_ear_model_when_used():
             "kind": "hearing_stream",
             "model": "google-ai-studio/gemini-3.5-flash-lite",
             "prompt_version": "hearing_stream.v0.5-general@2026-08-08",
+            "binding": {
+                "status": "unverified",
+                "message": "No analysis identity was supplied to this provenance call.",
+            },
         },
     }
 
@@ -1432,6 +1436,10 @@ def test_assembly_provenance_reads_sparse_inner_ear_witness_model():
         "schema": "galdr.inner_ear_packet.v0",
         "kind": "inner_ear_packet",
         "model": "google-ai-studio/gemini-3.1-flash-lite",
+        "binding": {
+            "status": "unverified",
+            "message": "No analysis identity was supplied to this provenance call.",
+        },
     }
 
 

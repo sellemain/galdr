@@ -24,7 +24,7 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from .analyze import compute_body, compute_weight
-from .audio_context import AudioContext, load_audio_context
+from .audio_context import AudioContext, analyzed_source, load_audio_context
 from .provenance import SCHEMA_VERSION, artifact_metadata
 from .surface import compute_surface_feature_bank, surface_snapshot
 from .constants import (
@@ -1850,7 +1850,9 @@ def generate_perception_stream(
 
     report = compute_perception(y, sr, track_name, hop_sec=hop_sec)
     metadata = artifact_metadata(
-        module="perception", stream_schema=SCHEMA_VERSION, audio_path=audio_path
+        module="perception",
+        stream_schema=SCHEMA_VERSION,
+        source=analyzed_source(ctx, include_path=True),
     )
     report.update(metadata)
     stream = report.get("stream", [])
