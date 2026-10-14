@@ -1,6 +1,6 @@
 # The Galdr Perception Model
 
-Galdr models a listener's perceptual state as music plays — not the audio file as a static object, but how attention moves through time. How engagement builds, holds, breaks, and dissolves.
+Galdr derives time-indexed listener-state proxies from audio. They help inspect changes in rhythmic grip, pressure, and texture; they do not measure any particular listener’s engagement or feelings.
 
 Galdr does not run an LLM during analysis. It is the deterministic listening front-end: it turns audio into listener-state traces that downstream AI agents, scripts, or humans can interpret.
 
@@ -10,7 +10,7 @@ Galdr does not run an LLM during analysis. It is the deterministic listening fro
 
 The central model is a listener who starts outside the music, gets pulled in, holds attention, and eventually releases. Attention behaves like a resonant system: it takes time to reach full amplitude, sustains efficiently once coupled, and rings down slowly when excitation stops. The music either finds the listener's frequency, or it doesn't.
 
-Every metric galdr emits describes some aspect of this resonance.
+The resonance metaphor guides interpretation; each metric remains a signal-derived feature or heuristic, not a calibrated perceptual measurement.
 
 Metric changes should be proved with a before/after listening test, not just a cleaner aggregate number. See [Listening-Test Workflow](listening-tests/README.md) for the release standard.
 
@@ -22,7 +22,7 @@ Galdr keeps three layers separate:
 
 | Field | Display name | Prose meaning |
 |---|---|---|
-| `attention` | Attention | the music has hold of attention |
+| `attention` | Attention | beat-derived continuity that may support a felt hold |
 | `pattern` | Pattern | the music keeps carried time intact |
 | `pulse` | Pulse | the measured pulse is stable |
 | `body` | Body | the pulse takes the body, not just the ear |
@@ -38,15 +38,15 @@ Galdr keeps three layers separate:
 | `weight` | Weight | weight, drag, suspension, or room-pressure arrives |
 | `weight_arc` | Weight arc | where the track puts macro weight over time |
 | `pressure` | Pressure | pressure builds, releases, sustains, or empties |
-| `surface_balance` | Surface balance | weight sits in sustained tone or percussive attack |
-| `harmonic_pull` | Harmonic pull | the tonal field moves, pulls, or refuses to settle |
+| `surface_balance` | Surface balance | signed harmonic-side versus percussive-side energy |
+| `harmonic_pull` | Harmonic pull | tonnetz movement relative to this track’s own peak |
 | `chroma_motion` | Chroma motion | harmonic color changes over time |
-| `tonal_anchor` | Tonal anchor | the local key center holds or loosens |
-| `pitch_grid` | Pitch grid | pitch sits inside or outside equal-tempered grid space |
+| `tonal_anchor` | Tonal anchor | detected local root-class share, not key persistence |
+| `pitch_grid` | Pitch grid | concentration across chroma pitch classes, not tuning accuracy |
 | `interval_coherence` | Interval coherence | pitch classes organize into stable relations |
-| `overtone_fit` | Overtone fit | the sound locks onto natural overtone relationships |
-| `overtone_density` | Overtone density | the overtone surface is dense, bright, or sparse |
-| `foreground_line` | Foreground line | a foreground pitched line is trackable |
+| `overtone_fit` | Overtone fit | detected harmonic-slot coverage and positional closeness |
+| `overtone_density` | Overtone density | fraction of eligible harmonic slots matched, including the fundamental |
+| `foreground_line` | Foreground line | pYIN pitch-extraction probability, not source identity |
 
 Field names are schema. Display names are UI and documentation. Prose meaning is what an agent should write instead of reciting fields.
 
@@ -55,38 +55,38 @@ Field names are schema. Display names are UI and documentation. Prose meaning is
 ## Core Metrics
 
 ### `attention`
-Current resonance depth. `0.0` = not yet resonating. `1.0` = fully locked.
+A local beat-derived continuity proxy. `0.0` means insufficient or irregular beat evidence in the window; values near `1.0` mean regular, sufficiently dense beat evidence. These are not measured resonance or listener lock.
 
-Implementation evidence: rolling beat regularity and beat density over an 8-second window. Regular intervals with enough beat evidence produce high attention; missing, sparse, or irregular beat evidence lowers it.
+Implementation evidence: rolling beat regularity and beat density over a 4-second window. Regular intervals with enough beat evidence produce high attention; missing, sparse, or irregular beat evidence lowers it.
 
-Not a quality judgment. High attention measures the grip, not the value of what's gripping. Holds through short silences (<~2s); falls and requires re-entry after sustained silence or structural breakdown.
+Not a quality judgment or a measured listener response. The score may persist through a brief gap if enough beats remain in its window; recovery depends on subsequent beat evidence, not a verified listener re-entry.
 
 ---
 
 ### `pressure`
 Direction of heard pressure change. Positive = building. Negative = releasing. Near zero = sustaining.
 
-Implementation evidence: short-term EBU R128/LUFS loudness, smoothed over 20 seconds, then differenced into a normalized pressure-motion curve. That makes it closer to perceived pressure than raw RMS energy: whether the music comes forward, withdraws, or holds its place in the listener's attention.
+Implementation evidence: short-term EBU R128/LUFS loudness, smoothed over 8 seconds, then differenced and normalized by this track’s maximum absolute delta into a pressure-motion curve. This is a loudness-motion proxy for a possible pressure reading, not a calibrated pressure sensation or a direct measure of listener attention.
 
 LUFS is implementation evidence, not listening language. In prose, translate it:
 
 - rising loudness → pressure comes forward, gathers, fills the room
 - falling loudness → pressure releases, loosens, drops away
-- stable loudness → pressure holds, sustains, keeps the listener coupled
-- loudness floor / silence → the structure empties, departs, or stops carrying attention
+- stable loudness → measured pressure holds or sustains; listen for any felt coupling
+- loudness floor / detected low-level interval → the structure may seem to empty or depart; beat evidence and listener attention are separate
 
-Do not write "LUFS rises from -27 to -20" in experience prose. That belongs in debugging or regression notes. A high-attention track with negative pressure is exhaling — resonance is still locked. Negative pressure is not failure.
+Do not write "LUFS rises from -27 to -20" in experience prose. That belongs in debugging or regression notes. A high beat-derived attention score with negative pressure can support an exhale-over-continuity reading, but does not prove resonance or listener lock. Negative pressure is not failure.
 
 ---
 
 ### `surface_balance`
-Display name: **Surface balance**. Where the track's weight sits between sustained harmonic sound and percussive impact. Negative = harmonic/vocal dominant. Positive = percussive dominant.
+Display name: **Surface balance**. Where the track's weight sits between sustained harmonic sound and percussive impact. Negative = sustained/harmonic-side dominant. Positive = percussive dominant; neither side identifies an instrument or voice.
 
 Implementation evidence: harmonic/percussive source separation energy, smoothed at the perception-stream hop. Very low total energy is treated as neutral rather than forcing a false surface-balance claim.
 
 The perception stream and ARC use signed `surface_balance` (-1 harmonic, 0 balanced, +1 percussive). The full-track report retains its historical `surface_balance` field as the unsigned percussive fraction P/(P+H) for old readers. New reports add `percussive_fraction` and `surface_balance_signed`, plus `surface_balance_semantics: percussive_fraction_legacy_v1`; catalog entries preserve the legacy value and expose the signed field separately. A legacy catalog fraction alone cannot establish a signed balance: zero can mean either harmonic-only audio or no energy. Catalog/CLI display the labeled fraction and mark signed balance unavailable unless explicit signed data or positive harmonic/percussive energy weights exist. Body and Weight still use the unsigned fraction internally. Local stream estimates and full-track weights need not have the same value.
 
-Deep negative values often feel like voice, drone, strings, choir, or tonal atmosphere taking over the room. Strong positive values feel like strike, groove, attack, or drum-forward physicality. The deepest negative values typically occur when only a single voice remains.
+Deep negative values show more sustained/harmonic-side energy; a listener might hear voice, drone, strings, choir, or tonal atmosphere there, but the balance does not identify the source. Strong positive values show more percussive-side energy; strike, groove, or drum-forward physicality is a listening interpretation.
 
 ---
 
@@ -139,18 +139,18 @@ How reliably the music keeps its pattern intact. `pattern = 1.0 - disruption`. H
 - **Spectral disruption** (`35%`) — spectral flux rises above its local average; the timbral surface changes faster than the surrounding context.
 - **Energy disruption** (`25%`) — RMS energy jumps or drops faster than its local trend.
 
-The component scores are exposed on pattern-break events as `beat`, `spectral`, and `energy`, so a break can be read as rhythmic, textural, dynamic, or compound.
+For `type: pattern_break`, the beat/spectral/energy scores appear in the event’s `description` string, not as separately addressable JSON fields. The `pattern_breaks` list also includes attention-shift and silence event types.
 
-High pattern is not rigidity. In ritual and ceremonial music, extreme regularity is intentional — it allows the listener to stop tracking the beat and go somewhere else. High mean_pattern across a track doesn't mean boring; it may mean the music is consistent enough to allow depth.
+High pattern is not rigidity or proof of ritual intent. In music heard as ritual or ceremonial, sustained regularity may give a listener room to stop tracking the beat and go somewhere else. A high `mean_pattern` alone says only that these disruptions were scarce; whether the passage has depth is a listening judgment.
 
 ---
 
 ### `pitch_grid`
-How cleanly the harmony sits inside familiar equal-tempered pitch space. High values feel centered, resolved, and conventionally tuned. Low values can feel smeared, bent, folk-natural, microtonal, or intentionally outside the grid.
+How concentrated chroma energy is among 12 pitch classes. Higher values mean fewer classes dominate; lower values mean energy is spread across more classes. This does not score intonation or temperament.
 
-Implementation evidence: concentration of chroma energy across pitch classes. This is an equal-tempered chroma measure, so use care with modal, folk-natural, microtonal, or noisy material.
+Implementation evidence: `1 - entropy(normalized_chroma) / log2(12)` after temporal smoothing; low-energy frames return zero. Chroma has already folded energy into pitch classes.
 
-Low pitch_grid is not out-of-tune. Folk traditions, overtone singing, and ritual music frequently sit here by design. Often co-occurs with deeply negative surface balance.
+A low score can come from a well-tuned, pitch-class-dense passage. It does not identify bends, microtonality, folk-natural tuning, or poor tuning.
 
 ---
 
@@ -162,30 +162,30 @@ Implementation evidence: active chroma pitch-class pairs are scored against simp
 ---
 
 ### `harmonic_pull`
-How much the harmony is pulling, shifting, or refusing to settle over time. High values mean the tonal field is moving quickly or uneasily; low values mean it is anchored, suspended, or staying in one harmonic place.
+Relative movement in the track’s smoothed tonnetz trace. Higher values identify more motion relative to this track’s own peak; lower values identify less. They do not directly measure dissonance or unease.
 
-Implementation evidence: velocity through smoothed tonnetz space, normalized across the track. It measures harmonic motion/pull, not emotional distress.
+Implementation evidence: smoothed tonnetz velocity divided by its maximum within this track when nonzero. A nonstatic trace peaks at 1.0 regardless of absolute movement, so means cannot establish an absolute cross-track motion or tension ordering.
 
 Tension is not automatically negative. A track can use harmonic pull as propulsion, unease, color, or release preparation.
 
 ---
 
 ### `overtone_fit`
-How strongly the sound itself locks onto natural overtone relationships. High values feel pure, fused, bell-like, vocal, or resonant. Low values feel noisier, rougher, more inharmonic, or more textural.
+Detected harmonic-slot coverage multiplied by positional closeness around an estimated fundamental. This is not a purity, roughness, or absolute harmonic-correctness rating.
 
-Implementation evidence: overtone analysis around detected fundamentals, comparing observed partials to ideal harmonic positions and energy. This is overtone-side evidence: it looks at the spectrum around the detected fundamental, not the chord progression.
+Implementation evidence: the matched harmonic count (including the fundamental) divided by eligible slots, multiplied by closeness within a cent tolerance. Peak magnitudes do not weight this fit. A pure fundamental alone can score low because coverage is sparse. This is overtone-side evidence: it looks at the spectrum around the detected fundamental, not the chord progression.
 
 ---
 
 ### Silences
-Detected periods of significant silence with start time, duration, and depth in dB. `-80dB` = true silence. `-40dB` = perceptually quiet but not empty.
+Detected low-level intervals with start time, duration, and depth in dB relative to the file’s maximum RMS. A `-80dB` reading is a deep relative dip near the analysis floor, not proof of absolute silence; `-40dB` is a shallower relative dip, not a calibrated perceptual threshold.
 
-Multiple silences clustering at a track's end, getting progressively longer and deeper, are a specific gesture — the music departing in stages. If attention re-establishes after each silence (returning to `0.9+`), the listener is still held even as the music withdraws. Departure and grip happening simultaneously.
+Multiple detected gaps clustering at a track’s end, getting progressively longer and deeper, can suggest the music departing in stages. If the beat-derived attention score returns to `0.9+` after each gap, rhythmic continuity has returned in the analysis. A listener may hear departure and renewed grip together; neither response nor compositional intent is measured by those scores.
 
 ---
 
 ### `weight_arc`
-Display name: **Weight arc**. The track divided into segments with mean and peak energy per segment — the macro shape of where the music puts its weight. Independent from attention: low-energy sections can maintain full resonance.
+Display name: **Weight arc**. The track divided into segments with mean and peak energy per segment — the macro shape of where the music puts its weight. Independent from beat-derived attention: low-energy sections may still feel resonant, but that response is not measured here.
 
 ---
 
@@ -193,7 +193,7 @@ Display name: **Weight arc**. The track divided into segments with mean and peak
 
 | Metric | Primary evidence | Listener-state reading |
 |---|---|---|
-| `attention` | Beat regularity × beat density in rolling windows | How strongly attention is carried forward |
+| `attention` | Beat regularity × beat density in rolling windows | Candidate rhythmic continuity, not observed listener attention |
 | `pressure` / `pressure_state` | Short-term LUFS movement | Whether pressure builds, releases, sustains, or empties |
 | `pattern` | `1.0 - disruption`; disruption = beat + spectral + energy expectation failures | How intact the musical pattern feels |
 | `body_capture` | Local motor capture before comfort penalties | Whether rhythm seizes motor attention |
@@ -205,15 +205,15 @@ Display name: **Weight arc**. The track divided into segments with mean and peak
 | `section_gravity` | Attention, pattern, motor entrainment, and grid stability | Whether a moment feels like a local anchor |
 | `surface_density` | Onset density plus spectral/energy surface motion | How busy or sparse the surface feels |
 | `surface_balance` / Surface balance | Harmonic/percussive separated energy | Whether weight sits in sustained tone or attack |
-| `pitch_grid` | Chroma concentration in equal-tempered pitch classes | How centered or outside-the-grid the pitch world feels |
+| `pitch_grid` | Entropy-based concentration across 12 chroma pitch classes | How many classes dominate; not intonation accuracy |
 | `interval_coherence` | Chroma interval relationships weighted by energy | How easily pitch classes organize into stable relations |
-| `harmonic_pull` | Tonnetz velocity | How much the harmonic field pulls or turns |
+| `harmonic_pull` | Track-max-normalized tonnetz velocity | Relative harmonic motion within this analysis, not absolute dissonance |
 | `chroma_motion` | Windowed mean adjacent smoothed-chroma cosine distance, absolute scale | How much pitch-class color changes per adjacent analysis frame |
-| `tonal_anchor` | Dominance of detected tonic pitch class | How anchored the local key center feels |
-| `overtone_fit` | Overtone partial alignment around detected fundamentals | How fused or inharmonic the sound itself feels |
-| `overtone_density` | Upper-partial energy | How dense or bright the overtone surface is |
-| `foreground_line` | pYIN voiced probability over time | How strongly a foreground pitched line is present |
-| `silences` | dB-floor intervals plus recovery attention | Where the structure truly empties and whether it re-locks |
+| `tonal_anchor` | Detected KK-profile root’s share of local chroma | Root-class share in this window, not key-center persistence or felt home |
+| `overtone_fit` | Matched harmonic-slot coverage × positional closeness | Detected fit around an estimated fundamental; not purity |
+| `overtone_density` | Fraction of eligible harmonic slots matched | Detected partial-count coverage, not energy or brightness |
+| `foreground_line` | pYIN voiced probability over time | Pitch-extraction evidence, not vocal identity or mix dominance |
+| `silences` / `silence_reentries` | Relative dB-floor intervals and separate return evidence | Candidate gaps and algorithmic recovery, not verified listener response |
 
 ---
 
@@ -221,53 +221,53 @@ Display name: **Weight arc**. The track divided into segments with mean and peak
 
 Galdr writes two kinds of evidence: **summary values** and **stream values**.
 
-Summary values (`mean_attention`, `mean_pattern`, `mean_harmonic_pull`, and similar `mean_*` fields) describe the track's overall tendency. They are useful for comparison, cataloging, and first-pass orientation. They are not the listening experience by themselves. A track can have a high mean value because it stays there for six minutes, or because it repeatedly surges and collapses. The mean tells you where to look; the stream tells you what happened.
+Summary values (`mean_attention`, `mean_pattern`, `mean_harmonic_pull`, and similar `mean_*` fields) describe tendencies on their own scales. They can orient a timed reading, but track-max-normalized `mean_harmonic_pull` cannot rank absolute motion or dissonance across recordings. They are not the listening experience by themselves. A track can have a high mean value because it stays there for six minutes, or because it repeatedly surges and collapses. The mean tells you where to look; the stream tells you what happened.
 
-Stream values are time-indexed listener-state samples. Read them as motion:
+Stream values are time-indexed signal-derived samples named for possible listener-state readings. Read the evidence as motion, then test any felt interpretation against audio:
 
-- **rising `attention`** → the listener is being pulled into the structure
-- **stable high `attention`** → attention is locked and being carried
-- **falling `attention`** → the structure is losing its grip or entering a real gap
-- **high `pattern`** → expectation is being honored; the pattern is intact
-- **low `pattern`** → rhythm, texture, or energy has violated expectation
+- **rising `attention`** → beat regularity/density is gathering; a listener may feel drawn into the structure
+- **stable high `attention`** → beat evidence stays regular and dense; this can support a sense of being carried
+- **falling `attention`** → beat evidence thins or becomes irregular; check whether the audio feels like a gap or a different kind of hold
+- **high `pattern`** → few detected beat, spectral, or energy disruptions; any felt expectation is an interpretation
+- **low `pattern`** → more detected beat, spectral, or energy disruption; check whether it feels like a break
 - **positive `pressure`** → pressure is coming forward
 - **negative `pressure`** → pressure is releasing
-- **negative `surface_balance`** → sustained tone, voice, drone, or harmony dominates
-- **positive `surface_balance`** → strike, groove, attack, or percussion dominates
+- **negative `surface_balance`** → sustained/harmonic-side energy dominates; identify any voice or drone by listening
+- **positive `surface_balance`** → percussive-side energy dominates; identify any strike or drum by listening
 - **high `surface_evidence.roughness` / `roughness_state: grained|abrasive`** → the surface is grainy, saturated, noisy, or inharmonic; not automatically heavy
 - **high `surface_evidence.band_pressure` / `pressure_state: pressurized`** → low/body-band weight is present; confirm with loudness motion and body evidence before writing that the track feels pressurized
 - **high `surface_evidence.punch`** → peak snap rises above local body; confirm with loudness/body context before writing impact, because quiet attacks can be numerically punchy
 
-Events are narrative anchors derived from the stream. Macro events (`attention_arrives`, `motor_capture_arrives`, `surface_hardens`, `weight_arrives`) describe major state changes. Phrase events (`phrase_lift`, `phrase_drop`, `ornamental_flash`) describe smaller local gestures inside a stable state. Events are not a checklist to recite. They are signposts for where prose should slow down and listen more closely. Old artifacts still using retired event names should be reprocessed rather than dual-interpreted.
+Events are narrative anchors derived from the stream. Macro events (`attention_arrives`, `motor_capture_arrives`, `surface_hardens`, `weight_arrives`) describe major state changes. Phrase events (`phrase_lifts`, `phrase_drops`, `ornamental_flash`, `section_turns`) describe smaller local gestures inside a stable state. Events are not a checklist to recite. They are signposts for where prose should slow down and listen more closely. Old artifacts with retired event names should be reprocessed rather than dual-interpreted. `pressure_state` at stream top level means building/releasing/sustaining/silence; `surface_evidence.pressure_state` separately means thin/held/pressurized.
 
 The right reading order is:
 
-1. **Start with the summary** — what kind of track is this overall?
-2. **Read the stream around changes** — when does the listener lock, release, harden, or re-enter?
-3. **Use events as anchors** — which moments deserve language?
-4. **Translate relationships, not fields** — meaning comes from combinations.
+1. **Start with the summary** — what tendencies does the analysis report, without assigning genre or listener response?
+2. **Read the stream around changes** — where do beat, pressure, surface, and return evidence change?
+3. **Use events as anchors** — which candidate moments deserve an audio check and language?
+4. **Translate relationships, not fields** — combinations suggest readings; listening decides whether they fit.
 
 Examples:
 
-- High `attention` + high `pattern` + steady `pressure` = the track has the listener and is holding them without strain.
-- High `attention` + low `pattern` = the listener is still gripped, but the surface is unstable or disruptive.
-- Negative `surface_balance` + high `overtone_fit` = sustained pitched material is carrying the experience through resonance rather than impact.
-- Falling `pressure` + high `attention` = the pressure is releasing, but attention has not let go.
-- Silence + fast attention recovery = the music empties briefly, then reclaims the listener.
+- High `attention` + high `pattern` + steady `pressure` = sustained beat continuity, few detected disruptions, and little pressure motion; a listener may hear an unstrained hold.
+- High `attention` + low `pattern` = regular/dense beat evidence alongside detected disruption; whether that contrast grips the listener is an audio reading.
+- Negative `surface_balance` + high `overtone_fit` = sustained-side energy plus detected harmonic-slot coverage/closeness; listen before calling this resonance-led experience.
+- Falling `pressure` + high `attention` = measured loudness pressure releases while beat continuity remains high; a felt release without losing the thread is possible.
+- Detected gap + fast attention-score recovery = relative level falls and beat evidence returns; a musical departure and return is a possible listening description.
 
-Treat field names as implementation labels. In public prose, do not write that a track has “high `mean_foreground_line`” or “a `phrase_drop` event.” Write what those fields are evidence for: a foreground line appears; the phrase falls away; the body of the sound arrives; the pattern breaks.
+Treat field names as implementation labels. In public prose, do not write that a track has “high `mean_foreground_line`” or “a `phrase_drops` event.” Say what the evidence supports: pitch extraction was confident; a phrase-drop candidate appears. Listen before naming a voice, felt impact, or broken expectation.
 
 ---
 
 ## Interpretation
 
-Reading galdr output is translating metrics into what is happening in the listener's body and attention.
+Reading galdr output is using signal evidence to propose what might happen in a listener’s body and attention. The proposal needs an ear, not just a score.
 
 **Mechanical readout:**
 > "attention: 0.974 (high), pattern: 0.964 (high), surface_balance: -0.518 (harmonic dominant), pressure_state: sustaining"
 
-**Perceptual description:**
-> "The track is fully locked — resonance has been running near-maximum for over five minutes without degrading. The rhythm is extremely metronomic, but this isn't rigidity — it's the steadiness of ritual, a pulse the listener can surrender to rather than track. The music is voice and harmony dominant throughout. The pressure holds rather than climbing or collapsing; the listener knows exactly where they are."
+**Possible perceptual description, after listening:**
+> "The beat-derived score holds near its peak for over five minutes, and the pattern score records few disruptions. In the audio, that steadiness might become ritual rather than rigidity: a pulse I can surrender to instead of tracking. The sustained side of the mix has weight, while measured pressure holds instead of climbing or collapsing. Whether a voice leads, or another listener feels this same hold, needs listening beyond these fields."
 
 Meaning lives in the relationships between metrics, not individual values.
 
@@ -293,11 +293,11 @@ The key rule: do not bake multiple forces into one category when the same axes c
 
 ## Worked Example: Long Ritual Track
 
-7 minutes 6 seconds. The track opens with 7 seconds of true silence. When sound arrives, attention stays at `0.000` for 30 seconds — typical tracks lock in 4–7 seconds. This track takes thirty. Then between t=30s and t=60s, resonance locks: attention jumps from `0.000` to `0.974` and holds between 0.96–0.98 for five and a half minutes.
+7 minutes 6 seconds. The analysis marks an opening 7-second low-level interval relative to this file’s maximum. After sound arrives, the beat-derived attention score stays at `0.000` for 30 seconds. Then between t=30s and t=60s, detected beat continuity rises: the score jumps from `0.000` to `0.974` and holds between 0.96–0.98 for five and a half minutes. That long measured hold can invite a ritual reading, but is not measured resonance or a timer on when a listener locks in.
 
-At the end, seven silences cluster. Each longer and deeper: `1.0s → 1.2s → 0.5s → 0.5s → 1.5s → 1.5s → 9.5s`, descending from -60dB to -80dB. After each silence, the voice returns. Resonance re-establishes — attention returns above 0.93 each time. The listener keeps re-engaging because the music keeps coming back at full conviction. Until the seventh silence, when the voice doesn't return.
+At the end, seven detected gaps cluster: `1.0s → 1.2s → 0.5s → 0.5s → 1.5s → 1.5s → 9.5s`, with relative depths reaching -80dB. Beat evidence returns after the earlier gaps: the attention score rises above 0.93 each time. If listening confirms that a voice returns and then finally stays away, the sequence can feel like renewed conviction followed by departure. The scores alone establish neither a voice nor anyone’s re-engagement.
 
-The ending is not a fall. It is a series of departures and returns where the departures gradually win.
+As a listening interpretation, the ending need not be a fall. It can be a series of departures and returns where the departures gradually win.
 
 ---
 
@@ -305,7 +305,7 @@ The ending is not a fall. It is a series of departures and returns where the dep
 
 **What is this music doing to the listener, and how does the music accomplish that?**
 
-The metrics are evidence. The answer is a description of attention, body, and time.
+The metrics are evidence for candidate readings. The answer is a listening description of attention, body, and time, with its inferences kept distinct from measured signal.
 
 
 ### Metric compatibility (0.7.2 source candidate)

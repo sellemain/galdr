@@ -721,8 +721,8 @@ def _arc_archetype(summary: dict) -> tuple[str, str]:
         )
     if held_pct >= 0.55:
         return (
-            "ritual lock",
-            "high hold and pattern dominate; write repetition as embodied commitment, not lack of change.",
+            "sustained hold",
+            "held spans dominate; describe their repetition, and make any ritual or commitment reading conditional on listening.",
         )
     return (
         "mixed arc",
@@ -859,8 +859,10 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         pressure_releasing = summary.get("pressure_releasing_pct", 0)
         pressure_sustaining = summary.get("pressure_sustaining_pct", 0)
 
-        lines.append(f"\n{display_name('attention')}: {attention:.3f} (listener engagement, 0–1)")
-        lines.append(f"{display_name('pattern')}: {pattern:.3f} (predictability/hold, 0–1)")
+        lines.append(
+            f"\n{display_name('attention')}: {attention:.3f} (beat-derived attention proxy, 0–1; not measured engagement)"
+        )
+        lines.append(f"{display_name('pattern')}: {pattern:.3f} (inverse detected disruption, 0–1)")
         lines.append(f"{display_name('pulse')}: {pulse:.3f} (metronomic regularity)")
         pressure_semantics = (
             "active stream-state shares; silence/unknown excluded"
@@ -987,9 +989,9 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         if total > 0:
             surface_balance = (perc_e - har_e) / total  # negative = harmonic dominant
             surface_balance_label = (
-                "harmonic dominant (tonal, warm)"
+                "harmonic-side energy dominant"
                 if surface_balance < -0.2
-                else "percussive dominant"
+                else "percussive-side energy dominant"
                 if surface_balance > 0.2
                 else "balanced"
             )
@@ -1006,7 +1008,9 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         chroma_motion = harmony.get("mean_chroma_motion")
 
         if tension is not None:
-            lines.append(f"\n{display_name('harmonic_pull')}: {tension:.3f} (tension/motion, 0–1)")
+            lines.append(
+                f"\n{display_name('harmonic_pull')}: {tension:.3f} (track-relative tonnetz motion, 0–1; not absolute dissonance)"
+            )
         if tonal_anchor is not None:
             lines.append(f"{display_name('tonal_anchor')}: {tonal_anchor:.3f}")
         if chroma_motion is not None:
@@ -1041,9 +1045,9 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
         lines.extend(glossary_lines())
         lines.append("\n### How to read galdr\n")
         lines.append(
-            "Galdr traces listener-state pressure: pulse availability, bodily coupling, "
+            "Galdr supplies signal-derived listener-state proxies: pulse availability, motor-coupling cues, "
             "pattern stability, harmonic warmth, local phrase motion, rupture, and release. "
-            "Treat these as evidence of felt experience, not detector facts to recite."
+            "Treat these as interpretation cues, not direct measurements of feelings or detector facts to recite."
         )
         lines.append(
             "Macro events change the listening landscape: attention, motor entrainment, weight, "
@@ -1055,8 +1059,8 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
             "body = whether the pulse has the body or merely offers itself; "
             "metric tension = cross-rhythm/accent pressure against a stable pulse; "
             "weight / weight arc = hold, suspension, or macro weight; "
-            "pressure = heard pressure movement; surface_balance = harmonic warmth vs percussive edge; "
-            "harmonic pull / chroma motion = tonal restlessness, drift, or pitch-color movement; "
+            "pressure = heard pressure movement; surface_balance = HPSS harmonic/percussive energy balance; "
+            "harmonic pull = within-track relative tonnetz motion; chroma motion = absolute adjacent-frame pitch-class movement; "
             "phrase dynamics = local lift, drop, or flash, usually not structure."
         )
 

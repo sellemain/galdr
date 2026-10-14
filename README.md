@@ -2,9 +2,9 @@
 
 **Deterministic listening tools for AI agents. Audio in, listener-state traces out.**
 
-galdr analyzes music from audio and turns it into time-ordered traces of attention, pattern, pulse, pressure, surface balance, surface evidence, harmony, melody, overtones, and silence/re-entry structure.
+galdr analyzes audio into time-ordered, signal-derived proxies for attention, pattern, heard-pressure motion, surface balance/evidence, harmony, melody, overtones, and silence/re-entry structure. Pulse stability is reported at track level; these features do not directly measure a listener’s experience.
 
-galdr runs signal analysis first. It measures what the audio is doing second by second, then packages that evidence for agents, scripts, or humans to inspect.
+galdr runs signal analysis first. It samples timed features (the perception stream uses half-second hops by default), then packages that evidence for agents, scripts, or humans to inspect.
 
 ## Fast path: give Galdr to your agent
 
@@ -22,8 +22,8 @@ Use the manual CLI path below if you want to run the commands yourself, wire Gal
 
 ## What you get
 
-- **Listener-state streams:** second-by-second traces of attention, pressure, surface balance, surface evidence, harmony, melody, and motion.
-- **Structural events:** pattern breaks, silence/re-entry moments, pressure shifts, tempo confidence, harmonic movement, melodic contour, and overtone behavior.
+- **Listener-state streams:** timed signal-derived proxies for attention, pressure, surface balance/evidence, harmony, melody, and motion.
+- **Structural events and evidence:** pattern breaks, silence/re-entry candidates and pressure shifts, alongside report-level tempo confidence and separate harmony, melody, and overtone features.
 - **Prompt packets for AI agents:** assembled evidence for Claude, `llm`, OpenClaw, or another runtime.
 - **Experience documents:** reproducible examples of measured audio evidence becoming grounded listening prose.
 - **Optional video-frame support:** frames around structural moments when the music video matters.
@@ -36,7 +36,7 @@ galdr was built from the inside out.
 An AI was given music to listen to. The measurement framework was built while listening. The framework shaped what could be perceived, and the listener shaped the framework back.
 
 That loop developed across a wide range of vocal, instrumental, orchestral, electronic, folk, pop, metal, and experimental recordings.
-galdr makes listening inspectable as it unfolds. A track becomes a sequence of attention shifts, pressure changes, expectation, release, and memory. galdr models that movement directly, turning a recording into a listener-state trace an agent can inspect.
+galdr makes listening inspectable as it unfolds. A track becomes a sequence of attention shifts, pressure changes, expectation, release, and memory. galdr approximates parts of that movement with inspectable audio-derived traces; a listener or agent still has to interpret them.
 
 That is where galdr became useful. It gives an agent evidence it did not have before: not just metadata, lyrics, or genre memory, but a structured account of what the audio did. The output is deterministic enough to compare, structured enough to inspect, and strange enough to keep the question open.
 
@@ -244,8 +244,8 @@ For OpenClaw users, galdr is published on ClawHub: <https://clawhub.ai/sellemain
 
 ## Limitations
 
-- Melody tracking assumes one dominant foreground pitch; dense/polyphonic passages can confuse it.
-- Pitch and key evidence use Western equal-tempered references; modal, folk-natural, microtonal, or noisy material needs care.
+- Melody tracking estimates a single pitch path; dense/polyphonic passages can confuse it. It does not identify a foreground source.
+- Pitch-class and key evidence use 12-bin Western chroma references; `pitch_grid` measures concentration across those bins, not intonation or tuning accuracy. Modal, microtonal, or noisy material needs care.
 - Chord names are optional. The default analysis focuses on pressure, pull, stability, contour, surface, and resonance.
 - Structural evidence supports interpretation. Emotional claims need corroboration.
 

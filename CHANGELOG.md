@@ -19,6 +19,7 @@ This entry describes source preparation; the 0.7.2 package, skill, and container
 - Keep report/catalog `surface_balance` as its historical unsigned percussive fraction while adding explicit `percussive_fraction` and `surface_balance_signed`; stream and ARC retain signed balance. Existing catalogs are not rewritten.
 - Derive pressure summary percentages from active stream `pressure_state` labels, excluding silence/unknown. New summaries carry `pressure_summary_semantics: stream_labels_active_v1`; old untagged percentages remain legacy values. ARC uses a separate coarse pressure classification.
 - Align the skill's license metadata with the project's MIT license and include the MIT notice in the distributable skill bundle.
+- Correct documentation, agent reference, bundled skill, and generated prompt glossary for actual attention/pressure windows, emitted event fields, pitch-class concentration, overtone coverage/fit, and track-relative harmonic pull. This changes wording only, not calculations or artifact schema.
 
 ## [0.7.1] - 2026-08-26
 
