@@ -21,7 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .audio_context import AudioContext, load_audio_context
+from .audio_context import AudioContext, analyzed_source, load_audio_context
 from scipy.signal import find_peaks
 
 from .constants import (
@@ -227,7 +227,8 @@ def analyze_overtones(audio_path, output_dir, track_name, audio: AudioContext | 
 
     print(f"Analyzing overtones: {audio_path}...")
 
-    times, stream, f0, summary_stats = compute_overtone_stream(audio_path, audio=audio)
+    ctx = audio or load_audio_context(audio_path)
+    times, stream, f0, summary_stats = compute_overtone_stream(audio_path, audio=ctx)
     duration = times[-1] if len(times) > 0 else 0
 
     # ===== AGGREGATE ANALYSIS =====
@@ -263,6 +264,7 @@ def analyze_overtones(audio_path, output_dir, track_name, audio: AudioContext | 
     # ===== SUMMARY =====
     summary = {
         "track": track_name,
+        "source": analyzed_source(ctx),
         "duration": round(duration, 1),
         **summary_stats,
         "harmonic_profile": harmonic_profile,

@@ -44,6 +44,7 @@ from .salience import synthesize_salience
 from .captions import dedup_captions_with_timestamps, parse_vtt
 from .witness import (
     HEARING_STREAM_SCHEMA,
+    bind_witness_packet,
     INNER_EAR_PACKET_SCHEMA,
     validate_witness_packet,
     witness_kind,
@@ -1573,6 +1574,8 @@ def assemble_prompt(
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
+    binding_out: dict | None = None,
+    expected_slug: str | None = None,
 ) -> str:
     """Assemble a model prompt from analysis data and optional context.
 
@@ -1592,6 +1595,8 @@ def assemble_prompt(
     Returns:
         Complete prompt string ready to send to a model.
     """
+    if binding_out is not None:
+        binding_out.clear()
     if mode not in MODES:
         raise ValueError(f"Unknown mode '{mode}'. Choose from: {', '.join(MODES)}")
     if template == "inner-ear":
@@ -1599,8 +1604,12 @@ def assemble_prompt(
         if not prompt:
             raise ValueError("Inner Ear prompt is unavailable")
         return prompt.strip()
+    binding = None
     if witness_packet is not None:
         witness_packet = validate_witness_packet(witness_packet)
+        binding = bind_witness_packet(witness_packet, analysis, expected_slug=expected_slug)
+        if binding_out is not None:
+            binding_out.update(binding)
     vocal_timing_packet = validate_vocal_timing(vocal_timing_packet)
 
     flags = MODES[mode]
@@ -1646,6 +1655,7 @@ def assemble_prompt(
             sections.append(frames)
 
     if witness_packet:
+        sections.append(f"Witness source binding ({binding['status']}): {binding['message']}")
         sections.append(_build_witness_packet(witness_packet))
 
     return "\n\n".join(sections)
@@ -1660,6 +1670,7 @@ def assemble_prompt_from_disk(
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
+    binding_out: dict | None = None,
 ) -> str:
     """Assemble a prompt by loading data from disk for a given slug.
 
@@ -1702,4 +1713,6 @@ def assemble_prompt_from_disk(
         lens=lens,
         witness_packet=witness_packet,
         vocal_timing_packet=vocal_timing_packet,
+        expected_slug=slug,
+        binding_out=binding_out,
     )

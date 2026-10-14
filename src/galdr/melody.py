@@ -20,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .audio_context import AudioContext, load_audio_context
+from .audio_context import AudioContext, analyzed_source, load_audio_context
 
 from .constants import (
     PITCH_NAMES,
@@ -256,6 +256,7 @@ def analyze_melody(
 
     summary = {
         "track": track_name,
+        "source": analyzed_source(ctx),
         "duration": round(duration, 1),
         "overall_range_semitones": round(overall_range_st, 1),
         "overall_center_hz": round(overall_center_hz, 1),

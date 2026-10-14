@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .audio_context import AudioContext, load_audio_context
+from .audio_context import AudioContext, analyzed_source, load_audio_context
 from scipy.ndimage import uniform_filter1d
 
 from .constants import (
@@ -418,6 +418,7 @@ def analyze_harmony(
     # ===== SUMMARY =====
     summary = {
         "track": track_name,
+        "source": analyzed_source(ctx),
         "duration": round(duration, 1),
         "detected_key": global_key,
         "detected_mode": global_mode,

@@ -74,6 +74,8 @@ galdr assemble my-track \
   > final-writing-prompt.md
 ```
 
+Assembly rejects a witness whose asserted track label conflicts with the analysis slug or any loaded module, or whose supplied SHA-256 conflicts with a stored analysis source hash. New analysis artifacts record source-byte hashes captured around audio decoding; Galdr does not rehash an old path during assembly. An unchanged hash is a metadata match, not authentication of a model response or proof that a historical artifact was correctly produced. If some loaded analysis modules lack hashes, the match is marked partial and their audio remains unverified. Renaming or replacing a source path after analysis does not change the stored comparison. Legacy packets without a hash remain usable with an explicit audio-unverified notice in the prompt and optional assembly provenance. Hearing streams may supply `audio_sha256` at the packet top level; Inner Ear packets use `subject.audio_sha256`. If either side lacks a comparable hash, Galdr cannot verify source-byte equality and says so. Direct dict assembly without an analysis track or hash remains unverified. `--template inner-ear` emits only the discovery contract and does not include or bind a supplied witness.
+
 The witness packet is marked as model-produced evidence. Galdr reports computed measurements; the audio witness reports what it directly hears. Either may reveal something the other misses. When they disagree about an important moment, keep both accounts visible for source review instead of silently choosing one.
 
 ## Packet contract
