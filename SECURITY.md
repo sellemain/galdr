@@ -1,13 +1,8 @@
 # Security Policy
 
-## Release Status
+## Reporting Scope
 
-| Version | Status |
-|---------|--------|
-| 0.7.1 | Latest published release |
-| 0.7.2 | Unreleased source candidate; package, skill, and container artifacts are not yet published |
-
-Report vulnerabilities affecting either the published release or current source. This table describes release status, not a maintenance or end-of-life schedule for other versions.
+Report vulnerabilities affecting an installed Galdr version or current source. Include the affected version and installation source when known. Artifact availability is tracked separately by [GitHub Releases](https://github.com/sellemain/galdr/releases), [PyPI](https://pypi.org/project/galdr/), [ClawHub](https://clawhub.ai/sellemain/galdr), and [GHCR](https://github.com/sellemain/galdr/pkgs/container/galdr); publication may differ across these destinations. This is not a support or end-of-life schedule.
 
 ## Reporting a Vulnerability
 
