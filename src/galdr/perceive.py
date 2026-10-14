@@ -1850,7 +1850,9 @@ def generate_perception_stream(
 
     report = compute_perception(y, sr, track_name, hop_sec=hop_sec)
     metadata = artifact_metadata(
-        module="perception", stream_schema=SCHEMA_VERSION, source=analyzed_source(ctx)
+        module="perception",
+        stream_schema=SCHEMA_VERSION,
+        source=analyzed_source(ctx, include_path=True),
     )
     report.update(metadata)
     stream = report.get("stream", [])

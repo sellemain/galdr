@@ -214,14 +214,19 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
     hashes: set[str] = set()
     hashless_modules = 0
     for module, payload in analysis.items():
-        if not isinstance(payload, dict):
+        # Disk loading uses None for absent modules; a present malformed module
+        # cannot be silently skipped while claiming a full metadata match.
+        if payload is None:
             continue
-        for label, item in (
-            (module, payload),
-            (f"{module} stream", payload.get("stream_metadata")),
-        ):
-            if not isinstance(item, dict):
-                continue
+        if not isinstance(payload, dict):
+            raise ValueError(f"analysis {module} payload is malformed")
+        items = [(module, payload)]
+        if "stream_metadata" in payload:
+            stream = payload["stream_metadata"]
+            if not isinstance(stream, dict):
+                raise ValueError(f"analysis {module} stream metadata is malformed")
+            items.append((f"{module} stream", stream))
+        for label, item in items:
             track = item.get("track")
             if track is not None:
                 if not isinstance(track, str) or not track.strip():
@@ -232,8 +237,10 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
                 hashes.add(_hash(source["audio_sha256"], f"analysis {label} source.audio_sha256"))
             else:
                 hashless_modules += 1
-    if expected_slug is not None:
-        tracks.add(expected_slug)
+    if expected_slug is not None and witness_slug != expected_slug:
+        raise ValueError(
+            f"witness track '{witness_slug}' does not match requested analysis slug '{expected_slug}'"
+        )
     if len(tracks) > 1:
         raise ValueError("analysis modules disagree on track identity")
     if len(hashes) > 1:
@@ -247,11 +254,11 @@ def bind_witness_packet(packet: dict, analysis: dict, expected_slug: str | None 
     if witness_hash is not None and analysis_hash is not None and witness_hash != analysis_hash:
         raise ValueError("witness audio SHA-256 does not match analyzed source audio SHA-256")
     if witness_hash is not None and analysis_hash is not None:
-        if hashless_modules:
+        if hashless_modules or analysis_slug is None:
             status = "metadata_hash_match_partial"
             message = (
-                "Stored source hashes match the packet, but some analysis modules have no "
-                "source hash and their audio bytes remain unverified. This is not proof of authenticity."
+                "Stored source hashes match the packet, but some analysis identity is missing; "
+                "track or audio bytes remain unverified. This is not proof of authenticity."
             )
         else:
             status = "metadata_hash_match"

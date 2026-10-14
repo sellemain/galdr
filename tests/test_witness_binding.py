@@ -378,6 +378,10 @@ def test_cli_listen_stamps_same_analyzed_bytes_across_modules(tmp_path):
     for module in ("report", "perception", "harmony", "melody", "overtone"):
         payload = json.loads((root / "demo" / f"demo_{module}.json").read_text())
         assert payload["source"]["audio_sha256"] == digest, module
+        if module == "perception":
+            assert payload["source"]["audio_path"] == str(audio)
+        else:
+            assert "audio_path" not in payload["source"]
 
 
 def test_matching_packet_hash_does_not_hide_hashless_legacy_module():
@@ -391,3 +395,116 @@ def test_matching_packet_hash_does_not_hide_hashless_legacy_module():
     )
     assert binding["status"] == "metadata_hash_match_partial"
     assert "audio bytes remain unverified" in prompt
+
+
+def test_failed_restore_keeps_backup_and_primary_error(tmp_path, monkeypatch, capsys):
+    from galdr import cli
+
+    prompt = tmp_path / "prompt.md"
+    provenance = tmp_path / "provenance.json"
+    prompt.write_text("old prompt")
+    provenance.write_text("old provenance")
+    replace = cli.os.replace
+    calls = 0
+
+    def fail_publish_and_restore(source, target):
+        nonlocal calls
+        calls += 1
+        if calls in (2, 3):
+            raise OSError("publish failed" if calls == 2 else "restore failed")
+        return replace(source, target)
+
+    monkeypatch.setattr(cli.os, "replace", fail_publish_and_restore)
+    with pytest.raises(OSError, match="publish failed"):
+        cli._write_assembly_outputs([(prompt, "new prompt"), (provenance, "new provenance")])
+    backups = list(tmp_path.glob(".prompt.md.backup.*"))
+    assert len(backups) == 1
+    assert backups[0].read_text() == "old prompt"
+    assert str(backups[0]) in capsys.readouterr().err
+    assert prompt.read_text() == "new prompt"
+    assert provenance.read_text() == "old provenance"
+
+
+def test_output_regular_mode_preserved_and_symlink_rejected_before_write(tmp_path):
+    from galdr.cli import _write_assembly_outputs
+
+    output = tmp_path / "prompt.md"
+    output.write_text("old prompt")
+    output.chmod(0o644)
+    _write_assembly_outputs([(output, "new prompt")])
+    assert output.stat().st_mode & 0o777 == 0o644
+    target = tmp_path / "target.md"
+    target.write_text("old target")
+    link = tmp_path / "linked.md"
+    link.symlink_to(target)
+    with pytest.raises(ValueError, match="symlinks are not supported"):
+        _write_assembly_outputs([(output, "another prompt"), (link, "new target")])
+    assert output.read_text() == "new prompt"
+    assert target.read_text() == "old target"
+    assert link.is_symlink()
+
+
+@pytest.mark.parametrize("kind", ["inner", "hearing"])
+def test_context_only_disk_and_analysis_entrypoint_are_unverified(tmp_path, kind):
+    from galdr import Analysis
+    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+
+    context_dir = tmp_path / "demo"
+    context_dir.mkdir()
+    (context_dir / "context.json").write_text(json.dumps({"title": "Context only"}))
+    binding = {}
+    prompt = assemble_prompt_from_disk(
+        "demo", tmp_path, mode="blind", witness_packet=packet(kind), binding_out=binding
+    )
+    assert binding["status"] == "unverified"
+    assert "no comparable track" in prompt
+    assert "unverified" in Analysis.from_slug("demo", tmp_path).to_prompt(
+        mode="blind", witness_packet=packet(kind)
+    )
+    direct_binding = {}
+    assemble_prompt({}, mode="blind", witness_packet=packet(kind), binding_out=direct_binding)
+    assert direct_binding["status"] == "unverified"
+    with pytest.raises(ValueError, match="requested analysis slug"):
+        assemble_prompt_from_disk(
+            "demo", tmp_path, mode="blind", witness_packet=packet(kind, slug="other")
+        )
+
+
+@pytest.mark.parametrize("malformed", ["module", "stream"])
+def test_malformed_loaded_identity_rejected_direct_and_disk(tmp_path, malformed):
+    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+
+    digest = "a" * 64
+    data = analysis(digest=digest)
+    if malformed == "module":
+        data["harmony"] = "bad"
+        expected = "harmony payload is malformed"
+    else:
+        data["perception"] = {
+            "track": "demo",
+            "source": {"audio_sha256": digest},
+            "stream_metadata": "bad",
+        }
+        expected = "perception stream metadata is malformed"
+    with pytest.raises(ValueError, match=expected):
+        assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest))
+    write_analysis(tmp_path, data)
+    with pytest.raises(ValueError, match=expected):
+        assemble_prompt_from_disk(
+            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
+        )
+
+
+def test_loaded_missing_module_none_is_not_malformed(tmp_path):
+    from galdr.assemble import assemble_prompt_from_disk
+
+    write_analysis(tmp_path, analysis(digest="a" * 64))
+    binding = {}
+    assemble_prompt_from_disk(
+        "demo",
+        tmp_path,
+        mode="blind",
+        witness_packet=packet(digest="a" * 64),
+        binding_out=binding,
+    )
+    assert binding["status"] == "metadata_hash_match"

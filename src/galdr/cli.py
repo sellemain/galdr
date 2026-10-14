@@ -587,9 +587,13 @@ def _write_assembly_outputs(outputs):
     targets = [Path(path) for path, _ in outputs]
     if len({path.resolve() for path in targets}) != len(targets):
         raise ValueError("prompt and provenance outputs must be different paths")
+    # A symlink must not be silently replaced (or followed to an unintended target).
+    if any(target.is_symlink() for target in targets):
+        raise ValueError("assembly output symlinks are not supported")
     staged = []
     backups = {}
     published = []
+    retained_backups = set()
     try:
         for target, content in outputs:
             target = Path(target)
@@ -597,6 +601,8 @@ def _write_assembly_outputs(outputs):
             staged.append((target, Path(name)))
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(content)
+            if target.exists():
+                os.chmod(name, stat.S_IMODE(target.stat().st_mode))
         for target, _ in staged:
             if target.exists():
                 fd, name = tempfile.mkstemp(prefix=f".{target.name}.backup.", dir=target.parent)
@@ -610,16 +616,28 @@ def _write_assembly_outputs(outputs):
     except Exception:
         for target in reversed(published):
             backup = backups.get(target)
-            if backup and backup.exists():
-                os.replace(backup, target)
-            else:
-                target.unlink(missing_ok=True)
+            try:
+                if backup and backup.exists():
+                    os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError as rollback_error:
+                if backup and backup.exists():
+                    retained_backups.add(backup)
+                    print(
+                        f"Rollback incomplete for {target}; recovery backup retained at {backup}: "
+                        f"{rollback_error}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(f"Rollback incomplete for {target}: {rollback_error}", file=sys.stderr)
         raise
     finally:
         for _, temporary in staged:
             temporary.unlink(missing_ok=True)
         for backup in backups.values():
-            backup.unlink(missing_ok=True)
+            if backup not in retained_backups:
+                backup.unlink(missing_ok=True)
 
 
 def cmd_assemble(args):
