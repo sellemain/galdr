@@ -16,7 +16,7 @@ body:
     attributes:
       label: galdr version
       description: Run `galdr --version` or check `pip show galdr`.
-      placeholder: "0.2.1"
+      placeholder: "Paste the output of galdr --version"
     validations:
       required: true
   - type: input

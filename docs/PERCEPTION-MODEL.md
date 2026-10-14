@@ -308,7 +308,7 @@ As a listening interpretation, the ending need not be a fall. It can be a series
 The metrics are evidence for candidate readings. The answer is a listening description of attention, body, and time, with its inferences kept distinct from measured signal.
 
 
-### Metric compatibility (0.7.2 source candidate)
+### Metric compatibility (0.7.2)
 
 `chroma_motion` is the windowed mean of adjacent smoothed-chroma cosine distances. It is **not** divided by the track maximum. Empty vectors and transitions into/out of silence contribute zero; float32 CQT chroma is promoted to float64 before smoothing and cosine arithmetic, so the dimension-scaled roundoff bound matches the calculation; it is not a perceptual threshold. The local window and hop remain `CHROMA_FLUX_WINDOW_SEC` and `CHROMA_FLUX_HOP_SEC`; the metric measures adjacent-frame displacement averaged over that window, not chord changes per second. Serialized motion values use six decimal places so the small movement in the documented audio controls remains visible; values below that reporting precision still round to zero. Harmony summaries and each stream entry carry `chroma_motion_semantics: absolute_cosine_distance_v1`. Older untagged values were track-max normalized and cannot be compared or ranked with this scale; re-analyze to migrate.
 

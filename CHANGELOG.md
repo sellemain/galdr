@@ -12,8 +12,11 @@ This entry describes source preparation; the 0.7.2 package, skill, and container
 ### Changed
 - Refresh compatible locked dependencies, including the audio analysis, catalog, optional AI adapter, and development toolchains.
 - Update package and skill version metadata to 0.7.2 and link the existing synchronized listening examples from the README.
+- Correct security guidance for operation-specific data egress, disposable runtime caches, and the limits of Galdr's own telemetry claims; the documented paths are not a destination allowlist or a no-egress guarantee.
 
 ### Fixed
+- Bind optional audio-witness packets to stored analysis track labels and source-byte SHA-256 metadata during assembly, rejecting known conflicts. Missing or legacy identity is explicitly partial or unverified; matching metadata does not authenticate a witness or prove the exact decoded audio bytes.
+- Stage prompt and provenance file outputs before replacement, restore prior files on ordinary write failure, and report a retained recovery backup if rollback fails. This is not a crash-durable multi-file transaction.
 - Preserve fetched and annotated `context.json` across successful `listen` reanalysis, including the documented `fetch --analyze` flow; generated analysis artifacts still replace the previous result atomically.
 - Correct `chroma_motion` to preserve absolute windowed adjacent-chroma cosine distance. New harmony summaries and stream entries carry `chroma_motion_semantics: absolute_cosine_distance_v1`; older untagged, track-normalized values require re-analysis before comparison.
 - Keep report/catalog `surface_balance` as its historical unsigned percussive fraction while adding explicit `percussive_fraction` and `surface_balance_signed`; stream and ARC retain signed balance. Existing catalogs are not rewritten.
