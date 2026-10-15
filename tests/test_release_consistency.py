@@ -43,7 +43,10 @@ def test_package_mit_and_skill_mit_zero_notices_are_separate():
     assert skill_notice.startswith(b"MIT No Attribution\n\nCopyright (c) 2025 Sellemain\n")
     assert b"The above copyright notice and this permission notice" not in skill_notice
     # SPDX MIT-0 text, with only its copyright placeholder filled in.
-    assert sha256(skill_notice).hexdigest() == "12fea5562af8803500b851069738254221e0c3ff4345d6292d357962892d91f4"
+    assert (
+        sha256(skill_notice).hexdigest()
+        == "12fea5562af8803500b851069738254221e0c3ff4345d6292d357962892d91f4"
+    )
     assert root_notice != skill_notice
     metadata = distribution("galdr").metadata
     assert "MIT" in {metadata.get("License-Expression"), metadata.get("License")}
