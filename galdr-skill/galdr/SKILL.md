@@ -3,7 +3,7 @@ name: galdr
 description: OpenClaw skill for using galdr's ARC workflow to turn YouTube URLs or local audio files into grounded, time-ordered listening-experience prompts backed by timed audio-derived proxies for pattern, attention, heard pressure, surface balance/evidence, harmony, melody, overtones, and silence/re-entry structure, plus report-level pulse evidence. These are interpretation cues, not measured listener responses. Use when asked to analyze a song, explain what makes a track work structurally, generate a listening experience, or extract video frames from a music video.
 version: "0.7.3"
 author: Sellemain
-license: MIT
+license: MIT-0
 platforms: [linux, macos]
 ---
 # galdr
@@ -24,7 +24,7 @@ ClawHub may display an owner-qualified command such as `openclaw skills install 
 
 Installing this skill teaches OpenClaw how to use galdr. It does **not** install the `galdr` command itself.
 
-This skill packaging revision is 0.7.3 and works with the separately installed galdr CLI 0.7.2.
+This skill packaging revision is 0.7.3 and works with the separately installed galdr CLI 0.7.2. The skill is licensed MIT-0; the CLI remains MIT-licensed.
 
 The PyPI wheel contains the runtime CLI/library and bundled prompt templates. The OpenClaw skill is distributed separately through ClawHub so agent instructions can stay a clean skill artifact instead of being installed as Python package data.
 
