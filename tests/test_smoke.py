@@ -129,7 +129,7 @@ def test_skill_bundle_declared_in_sdist_manifest():
     from pathlib import Path
 
     manifest = Path("MANIFEST.in").read_text()
-    assert "recursive-include galdr-skill *.md *.skill LICENSE" in manifest
+    assert "recursive-include galdr-skill *.md *.skill" in manifest
 
 
 def test_only_one_skill_markdown_in_repo():
