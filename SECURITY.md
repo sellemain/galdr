@@ -18,7 +18,7 @@ Include:
 - Potential impact
 - Any suggested fix (optional)
 
-You'll receive an acknowledgment within 48 hours. If the issue is confirmed, a patch will be released as quickly as possible (typically within 7 days for high-severity issues).
+We review vulnerability reports as promptly as capacity allows. Response and remediation times depend on severity and complexity; no fixed timeline is guaranteed.
 
 ## Data and Network Behavior
 
