@@ -33,9 +33,6 @@ jobs:
             --tag "$image:sha-${GITHUB_SHA::12}" \
             --tag "$image:latest" .
 
-          expected_yt_dlp="$(awk '/^name = "yt-dlp"$/{found=1; next} found && /^version = /{gsub(/[" ]/, "", $3); print $3; exit}' uv.lock)"
-          actual_yt_dlp="$(docker run --rm --entrypoint python "$image:$version" -c 'from importlib.metadata import version; print(version("yt-dlp"))')"
-          test "$actual_yt_dlp" = "$expected_yt_dlp"
           actual_galdr="$(docker run --rm --entrypoint python "$image:$version" -c 'from importlib.metadata import version; print(version("galdr"))')"
           test "$actual_galdr" = "$version"
           docker run --rm "$image:$version" doctor

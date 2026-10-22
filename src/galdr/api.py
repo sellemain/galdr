@@ -105,26 +105,28 @@ class Analysis:
         return self
 
     def context(self) -> dict[str, Any]:
-        """Load ``context.json`` for this track, returning ``{}`` when absent."""
+        """Read legacy ``context.json`` explicitly; prompt assembly does not auto-include it."""
         return load_context(self.slug, self.analysis_dir)
 
     def to_prompt(
         self,
-        mode: str = "full",
         template: str = "none",
         lens: str | None = None,
         witness_packet: dict | None = None,
         vocal_timing_packet: dict | None = None,
+        context: dict | None = None,
+        context_file: str | Path | None = None,
     ) -> str:
-        """Assemble this analysis into a model prompt."""
+        """Assemble this analysis, with optional explicitly supplied context."""
         return assemble_prompt_from_disk(
             self.slug,
             self.analysis_dir,
-            mode=mode,
             template=template,
             lens=lens,
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
+            context=context,
+            context_file=context_file,
         )
 
     def to_dataframes(self) -> dict[str, Any]:
@@ -204,35 +206,40 @@ def assemble(
     analysis: Analysis | dict[str, Any] | str,
     context: dict[str, Any] | None = None,
     analysis_dir: str | Path = "analysis",
-    mode: str = "full",
     template: str = "none",
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
+    context_file: str | Path | None = None,
 ) -> str:
     """Assemble a prompt from an ``Analysis``, raw data dict, or slug."""
+    if context is not None and context_file is not None:
+        raise ValueError("Provide context or context_file, not both")
     if isinstance(analysis, Analysis):
         return analysis.to_prompt(
-            mode=mode,
             template=template,
             lens=lens,
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
+            context=context,
+            context_file=context_file,
         )
     if isinstance(analysis, str):
         return assemble_prompt_from_disk(
             analysis,
             Path(analysis_dir),
-            mode=mode,
             template=template,
             lens=lens,
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
+            context=context,
+            context_file=context_file,
         )
+    if context_file is not None:
+        raise ValueError("context_file requires an Analysis or slug; use context for raw data")
     return assemble_prompt(
         analysis,
         context=context or {},
-        mode=mode,
         template=template,
         lens=lens,
         witness_packet=witness_packet,

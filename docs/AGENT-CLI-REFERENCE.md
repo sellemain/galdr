@@ -68,7 +68,7 @@ Useful extras:
 - `*_melody_stream.json`
 - `*_overtone_stream.json`
 - `*_report.json`
-- `galdr assemble <slug> --mode blind`
+- `galdr assemble <slug>`
 
 Recommended reading order:
 1. Read `PERCEPTION-MODEL.md` first.
@@ -91,7 +91,7 @@ Minimum practical workflow:
 galdr listen track.wav --name my-track
 jq '.stream[0:12]' analysis/my-track/my-track_stream.json
 jq '.summary' analysis/my-track/my-track_perception.json
-galdr assemble my-track --mode blind > prompt.txt
+galdr assemble my-track > prompt.txt
 ```
 
 ### Optional: send an assembled prompt to another model
@@ -99,8 +99,8 @@ galdr assemble my-track --mode blind > prompt.txt
 Only do this if the operator explicitly wants model-written prose. Review the assembled prompt before piping it to `claude`, `llm`, or any other external model endpoint.
 
 ```bash
-galdr assemble my-track --template arc --mode full | claude
-galdr assemble my-track --template arc --mode full | llm
+galdr assemble my-track --template arc | claude
+galdr assemble my-track --template arc | llm
 ```
 
 ### catalog — local analysis index (operator tooling)
@@ -118,43 +118,31 @@ Catalog state lives at `~/.galdr/catalog_state.json`.
 ### assemble — build a model prompt from analysis data
 
 ```bash
-galdr assemble <track-name> [--template arc|arc-family|first|inner-ear|none] [--lens default|sound|sound-sync|dance|structure|meaning|lyrics-study|classical|ritual] [--mode blind|lyrics|context|full] [--witness-packet PATH] [--vocal-timing-packet PATH]
+galdr assemble <track-name> [--template arc|arc-family|first|inner-ear|none] [--lens default|sound|sound-sync|dance|structure|meaning|classical|ritual] [--context-file PATH] [--witness-packet PATH] [--vocal-timing-packet PATH]
 galdr inner-ear <track-name> --audio PATH [-o PACKET] [--provider gemini|openrouter] [--model MODEL]
 ```
 
-Build a model prompt from analysis data. Template controls voice/format instructions; mode controls which data sections to include. `--lens` selects an ARC reading contract and implies `--template arc-family` routing when no template is supplied. Read-along lenses may share grounding instructions; Meaning and Structure are standalone contracts. `--vocal-timing-packet` adds schema-validated, text-free vocal activity windows; use it with `--mode blind` for Sound and Sound Sync.
+Build a model prompt from analysis data. Template controls voice/format instructions; `--context-file` explicitly adds a JSON object of caller-supplied metadata, background, or data. `--lens` selects an ARC reading contract and implies `--template arc-family` routing when no template is supplied. Read-along lenses may share grounding instructions; Meaning and Structure are standalone contracts. `--vocal-timing-packet` adds schema-validated, text-free vocal activity windows; use it for Sound and Sound Sync.
 
-`--template inner-ear` emits a provider-neutral listening contract without Galdr measurements or fetched context. `--witness-packet PATH` reconciles the resulting independent JSON with Galdr evidence in a later assembly pass. See [INNER-EAR.md](INNER-EAR.md).
+For a repeatable context-enriched prompt, create a JSON object such as
+`{"title":"Example","metadata":{"catalog_id":"42"},"data":{"listener_note":"Second entrance"}}`
+and run `galdr assemble <slug> --context-file notes.json --template my-prompt.md`.
+The supplied block is marked unverified and separate from Galdr measurements.
+Legacy `analysis/<slug>/context.json` is never read implicitly. For a one-off
+conversation, give the assembled audio evidence and your context directly to
+an agent instead.
+
+`--template inner-ear` emits a provider-neutral listening contract without Galdr measurements or supplied context. `--witness-packet PATH` reconciles the resulting independent JSON with Galdr evidence in a later assembly pass. See [INNER-EAR.md](INNER-EAR.md).
 
 `galdr inner-ear` supports direct Gemini (`galdr[gemini]` plus `GEMINI_API_KEY`) and OpenRouter (base Galdr plus `OPENROUTER_API_KEY`). Both send only the named audio and listening contract, then write the same validated packet. It is never invoked by `listen` or `assemble`.
 
-### fetch — download audio and context
-
-```bash
-galdr fetch <url> [--name NAME] [--cookies-from-browser BROWSER[:PROFILE]] [--analyze]
-```
-
-Download audio and context via yt-dlp. With `--analyze`, runs the full analysis pipeline after download. Audio, YouTube Music timed lyrics, and captions are fetched separately, so lyric/caption failures do not block audio analysis.
-
-`--cookies-from-browser` explicitly loads an installed browser profile through
-yt-dlp for metadata, audio, and caption requests. It is never enabled implicitly.
-
-### frames — extract video frames at structural moments
-
-```bash
-galdr frames <track-name>
-```
-
-Extract and describe video frames at structural moments (pattern breaks, silences, attention shifts).
-
-### doctor / update-deps — YouTube download health
+### doctor — local decoder health
 
 ```bash
 galdr doctor
-galdr update-deps
 ```
 
-Use `galdr doctor` when YouTube download behavior is flaky. It reports the active Python executable, yt-dlp command/version, ffmpeg/ffprobe, JavaScript runtimes, and impersonation support. Use `galdr update-deps` to upgrade `yt-dlp[default,curl-cffi]` in the same Python environment galdr is using.
+Reports the active Python environment and ffmpeg/ffprobe availability. Media acquisition belongs to the caller; Galdr takes local audio files only.
 
 ## Interpreting Output
 

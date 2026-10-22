@@ -510,17 +510,13 @@ class TestAssemblePrompt:
             "perception": {"summary": {"mean_attention": 0.85, "mean_pattern": 0.95}},
         }
 
-    def test_invalid_mode_raises(self):
-        with pytest.raises(ValueError, match="Unknown mode"):
-            self.fn(self._minimal_analysis(), mode="nonsense")
-
-    def test_blind_mode_returns_string(self):
-        result = self.fn(self._minimal_analysis(), mode="blind")
+    def test_default_assembly_returns_audio_evidence(self):
+        result = self.fn(self._minimal_analysis())
         assert isinstance(result, str)
-        assert len(result) > 0
+        assert "## Galdr Analysis" in result
 
     def test_inner_ear_template_defines_witness_role(self):
-        result = self.fn(self._minimal_analysis(), mode="blind", template="inner-ear")
+        result = self.fn(self._minimal_analysis(), template="inner-ear")
         assert "You are an independent listening witness, not the final author" in result
         assert "galdr.inner_ear_packet.v0" in result
         assert "## Galdr Analysis" not in result
@@ -547,7 +543,7 @@ class TestAssemblePrompt:
             "suspect_claims": [],
             "assembler_notes": [],
         }
-        result = self.fn(self._minimal_analysis(), mode="blind", witness_packet=packet)
+        result = self.fn(self._minimal_analysis(), witness_packet=packet)
         assert "## Optional witness packet" in result
         assert "model-produced listening evidence, not Galdr measurement" in result
         assert '"time_sec": 12.5' in result
@@ -560,7 +556,7 @@ class TestAssemblePrompt:
             "hinges": [],
         }
         with pytest.raises(ValueError, match="literal_claim_allowed"):
-            self.fn(self._minimal_analysis(), mode="blind", witness_packet=packet)
+            self.fn(self._minimal_analysis(), witness_packet=packet)
 
     def test_hearing_stream_witness_is_compacted_and_included(self):
         events = []
@@ -599,20 +595,13 @@ class TestAssemblePrompt:
             "event_count": len(events),
             "events": events,
         }
-        result = self.fn(
-            self._minimal_analysis(), mode="blind", template="arc", witness_packet=packet
-        )
+        result = self.fn(self._minimal_analysis(), template="arc", witness_packet=packet)
         assert "## Optional hearing stream" in result
         assert "Do not publish it and do not paraphrase" in result
         assert "words, music, and sound-as-heard are happening together" in result
         assert "grounded companion" in result or "not a transcript" in result
         assert "Named Galdr language" in result
-        assert "do not stack stanzas" in result
         assert "Ending options" in result
-        assert "Do not automatically add a concluding paragraph" in result
-        assert "one to three short exact anchors" in result
-        assert "four exact quote spans and 35 quoted words" in result
-        assert "not proof that the entire surrounding minute is unchanged" in result
         assert "Selected hearing moments:" in result
         assert "t=0.0s" in result
         # compact: should not dump every hold line count-for-count
@@ -631,7 +620,7 @@ class TestAssemblePrompt:
             "events": [],
         }
         with pytest.raises(ValueError, match="events"):
-            self.fn(self._minimal_analysis(), mode="blind", witness_packet=packet)
+            self.fn(self._minimal_analysis(), witness_packet=packet)
 
     def test_hearing_stream_rejects_non_monotonic_events(self):
         packet = {
@@ -661,23 +650,16 @@ class TestAssemblePrompt:
             ],
         }
         with pytest.raises(ValueError, match="monotonic"):
-            self.fn(self._minimal_analysis(), mode="blind", witness_packet=packet)
+            self.fn(self._minimal_analysis(), witness_packet=packet)
 
-    def test_full_mode_longer_than_blind(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "artist_context": "Background about the artist.",
-            "lyrics": {"full_text": "Some lyrics here."},
-        }
-        full = self.fn(analysis, context=context, mode="full")
-        blind = self.fn(analysis, context=context, mode="blind")
-        assert len(full) > len(blind)
-
-    def test_blind_mode_excludes_background(self):
+    def test_context_is_explicit_and_labeled(self):
         analysis = self._minimal_analysis()
         context = {"artist_context": "UNIQUE_ARTIST_CONTEXT_STRING"}
-        result = self.fn(analysis, context=context, mode="blind")
-        assert "UNIQUE_ARTIST_CONTEXT_STRING" not in result
+        plain = self.fn(analysis)
+        supplied = self.fn(analysis, context=context)
+        assert "UNIQUE_ARTIST_CONTEXT_STRING" not in plain
+        assert "UNIQUE_ARTIST_CONTEXT_STRING" in supplied
+        assert "Caller-supplied context (not verified by Galdr)" in supplied
 
     def test_context_mode_excludes_lyrics(self):
         analysis = self._minimal_analysis()
@@ -685,111 +667,8 @@ class TestAssemblePrompt:
             "artist_context": "Some background.",
             "lyrics": {"full_text": "UNIQUE_LYRIC_STRING"},
         }
-        result = self.fn(analysis, context=context, mode="context")
+        result = self.fn(analysis, context=context)
         assert "UNIQUE_LYRIC_STRING" not in result
-
-    def test_lyrics_mode_includes_lyrics(self):
-        analysis = self._minimal_analysis()
-        context = {"lyrics": {"full_text": "UNIQUE_LYRIC_STRING"}}
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "UNIQUE_LYRIC_STRING" in result
-
-    def test_lyrics_include_source_provenance(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "genius",
-                "genius_url": "https://genius.example/song",
-                "genius_text": "clean lyric text",
-                "full_text": "clean lyric text",
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "Source: Genius (https://genius.example/song)" in result
-        assert "clean lyric text" in result
-
-    def test_local_vtt_caption_source_provenance(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "local-vtt-captions",
-                "captions_file": "/tmp/song.en.vtt",
-                "caption_lines": [{"ts": "0:01", "text": "caption words"}],
-                "full_text": "caption words",
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert (
-            "## Lyrics — local VTT captions (coarse timing; text may contain transcription or alignment errors)"
-            in result
-        )
-        assert "Source: local VTT captions (/tmp/song.en.vtt)" in result
-        assert "[0:01]  caption words" in result
-        assert "## Lyrics — autocaptions" not in result
-
-    def test_autocaption_lyrics_are_labeled_as_coarse_timing(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "youtube-auto-captions",
-                "caption_lines": [{"ts": "0:01", "text": "caption words"}],
-                "full_text": "caption words",
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "## Lyrics — autocaptions (coarse timing; text may contain mishears)" in result
-        assert "timestamps accurate" not in result
-
-    def test_youtube_music_timed_lyrics_are_labeled_separately(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "genius+youtube-music-timed-lyrics",
-                "genius_url": "https://genius.example/song",
-                "genius_text": "clean lyric text",
-                "full_text": "clean lyric text",
-                "timed_lyrics_source": {"provider_source": "Source: Musixmatch"},
-                "timed_lines": [{"ts": "0:10.65", "text": "provider timed words"}],
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert (
-            "## Lyrics — YouTube Music timed lyrics (provider line timing; verify central words)"
-            in result
-        )
-        assert (
-            "Source: Genius (https://genius.example/song) + YouTube Music timed lyrics (Source: Musixmatch)"
-            in result
-        )
-        assert "[0:10.65]  provider timed words" in result
-        assert "## Lyrics — autocaptions" not in result
-        assert "clean lyric text" in result
-
-    def test_genius_only_lyrics_are_labeled_without_timestamps(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "genius",
-                "genius_url": "https://genius.example/song",
-                "genius_text": "clean lyric text",
-                "full_text": "clean lyric text",
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "## Lyrics — Genius (clean text, no timestamps)" in result
-        assert "clean lyric text" in result
-
-    def test_legacy_full_text_lyrics_keep_plain_heading(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "legacy-import",
-                "full_text": "legacy lyric text",
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "## Lyrics\n\nSource: legacy-import\nlegacy lyric text" in result
-        assert "clean text, no timestamps" not in result
 
     def test_low_confidence_context_excluded_from_prompt(self):
         analysis = self._minimal_analysis()
@@ -807,7 +686,7 @@ class TestAssemblePrompt:
                 "use_in_prompt": True,
             },
         }
-        result = self.fn(analysis, context=context, mode="full")
+        result = self.fn(analysis, context=context)
         assert "WRONG_ARTIST_CONTEXT" not in result
         assert "GOOD_SONG_CONTEXT" in result
 
@@ -835,49 +714,28 @@ class TestAssemblePrompt:
                 "constraints": ["Do not quote lyrics directly."],
             }
         }
-        result = self.fn(analysis, context=context, mode="full")
+        result = self.fn(analysis, context=context)
         assert "Song context: Breakup context directly tied to the track." in result
         assert "Song context claim: The writer described it as a breakup song." in result
         assert "artist_interview" in result
         assert "https://example.test/interview" in result
-        assert (
-            "Song lyric reference: the named character: a sourced person from the artist's life"
-            in result
-        )
+        assert "Song lyric reference:" not in result
         assert "Song context source note: Interview happened after the album cycle." in result
         assert "Do not quote lyrics directly." not in result
 
-    def test_low_confidence_genius_text_excluded_but_captions_remain(self):
-        analysis = self._minimal_analysis()
-        context = {
-            "lyrics": {
-                "source": "genius+autocaptions",
-                "genius_text": "WRONG_GENIUS_TEXT",
-                "caption_lines": [{"ts": "0:01", "text": "caption words"}],
-                "full_text": "WRONG_GENIUS_TEXT",
-                "confidence": "rejected",
-                "use_in_prompt": False,
-            }
-        }
-        result = self.fn(analysis, context=context, mode="lyrics")
-        assert "WRONG_GENIUS_TEXT" not in result
-        assert "caption words" in result
-
     def test_no_context_doesnt_crash(self):
-        result = self.fn(self._minimal_analysis(), context=None, mode="full")
+        result = self.fn(self._minimal_analysis(), context=None)
         assert isinstance(result, str)
         assert len(result) > 0
 
     def test_empty_context_doesnt_crash(self):
-        result = self.fn(self._minimal_analysis(), context={}, mode="full")
+        result = self.fn(self._minimal_analysis(), context={})
         assert isinstance(result, str)
 
     def test_metrics_always_present(self):
-        # Galdr metrics block is included in all modes
-        for mode in ("blind", "lyrics", "context", "full"):
-            result = self.fn(self._minimal_analysis(), mode=mode)
-            # tempo should always appear in the metrics section as felt language
-            assert "Pulse:" in result, f"Metrics missing from mode={mode}"
+        for context in (None, {"title": "Example"}):
+            result = self.fn(self._minimal_analysis(), context=context)
+            assert "Pulse:" in result
 
     def test_ambiguous_tempo_not_presented_as_plain_truth(self):
         analysis = {
@@ -890,7 +748,7 @@ class TestAssemblePrompt:
                 "pulse_note": "detected pulse conflicts with repeated windowed beat tracking",
             }
         }
-        result = self.fn(analysis, mode="blind")
+        result = self.fn(analysis)
 
         assert "Tempo: 92.3 BPM" not in result
         assert "BPM" not in result
@@ -925,7 +783,7 @@ class TestAssemblePrompt:
             },
         }
 
-        prompt = self.fn(analysis, mode="blind", template="arc")
+        prompt = self.fn(analysis, template="arc")
 
         assert "### Arc structure" in prompt
         assert "Felt mechanism:" in prompt
@@ -938,190 +796,27 @@ class TestAssemblePrompt:
         assert "metrics, percentages, frame counts, span counts" in prompt
         assert "Translate them into felt experience" in prompt
 
-    def test_arc_prompt_protects_natural_vivid_major_turns(self):
-        analysis = {
-            "report": {
-                "duration_seconds": 240.0,
-                "detected_pulse_bpm": 90.0,
-                "felt_pulse_bpm": 90.0,
-            },
-            "perception": {
-                "summary": {"mean_attention": 0.8, "mean_pattern": 0.85},
-                "stream": [
-                    {"t": 0.0, "attention": 0.80, "pattern": 0.85, "pressure": 0.50, "body": 0.60}
-                ],
-            },
-        }
-
-        prompt = self.fn(analysis, mode="blind", template="arc")
-
-        assert "Surface discipline is not a command to flatten" in prompt
-        assert "Treat anti-pattern warnings as guardrails" in prompt
-        assert "sound natural, specific, and alive" in prompt
-        assert (
-            "Write from the listening, not from the role of an agent completing an assignment"
-            in prompt
-        )
-        assert "not like proof of work" in prompt
-        assert "Listen as a person who actually lives with music" in prompt
-        assert "not like a system describing a track" in prompt
-        assert "Protect major form turns" in prompt
-        assert "late groove turn" in prompt
-        assert "private transition map" in prompt
-        assert "Do not use a rigid lyric quota" in prompt
-        assert "default to one to three short exact anchors" in prompt
-        assert "publication-safety ceiling of four exact quote spans and 35 quoted words" in prompt
-        assert "body lock" in prompt
-        assert "Keep an audible cause nearby" in prompt
-        assert "do not build consecutive paragraphs from the same internal vocabulary" in prompt
-        assert "A label is not proof of the public claim" in prompt
-        assert "Treat lyrics as sung words, not supplied text" in prompt
-        assert "Write as if the words arrive through the performance" in prompt
-        assert "A lyric timestamp is the start of a sung line or phrase" in prompt
-        assert "Failure case: do not make up exact entrances for words" in prompt
-        assert (
-            "Source-bound Galdr stream/event timestamps are the primary measured clock for sound and structure"
-            in prompt
-        )
-        assert "not a substitute for exact-source review when evidence conflicts" in prompt
-        assert "provider-timed, manual, verified" in prompt
-        assert "primary clock for lyric, vocal, verse, chorus" in prompt
-        assert (
-            "Use source-bound Galdr/audio-state timestamps for instrumental, groove, bass" in prompt
-        )
-        assert (
-            "Sampled or imported hearing-stream timestamps are neighborhoods to inspect" in prompt
-        )
-        assert "Treat timestamps as **orientation markers**, not beat-by-beat labels" in prompt
-        assert "include **2–4 explicit timestamps**" in prompt
-        assert "each timestamp must sit beside a concrete audible cause" in prompt
-        assert "Do **not** timestamp every event or begin every paragraph with a clock" in prompt
-        assert "Obey time" in prompt
-        assert "use only what the listener has heard up to that point" in prompt
-        assert "A concluding paragraph is optional" in prompt
-        assert "Do not attach a quoted lyric to a specific metric event or timestamp" in prompt
-        assert "audio-state timestamp pretend to be a lyric start" in prompt
-        assert "first sustained arrival" in prompt
-        assert "Output only the listening experience body" in prompt
-        assert "private scaffolding" in prompt
-        assert "Start with the first sentence of prose" in prompt
-        assert "Do not begin with `Source:`" not in prompt
-        assert "Analysis slug:" not in prompt
-        assert "provenance label" not in prompt
-        assert "Source: <url>" not in prompt
-        assert "Include the source, then start the experience" not in prompt
-        assert "Do not expose lyric provenance in public prose" in prompt
-        assert "Do not default to triads" in prompt
-        assert "do not amputate the arrangement" in prompt
-        assert "not as a claimed second-by-second alignment" in prompt
-        assert "galdr assemble <slug>" not in prompt
-        assert "Pipe the output to any model" not in prompt
-        assert "Length belongs to the lens" in prompt
-        assert "90–125 words per minute" in prompt
-        assert "400–650 words" in prompt
+    def test_arc_prompt_is_audio_only_and_timed(self):
+        prompt = self.fn(self._minimal_analysis(), template="arc")
+        assert "Walk the recording from first sound to last" in prompt
+        assert "signal-derived proxies" in prompt
+        assert "Do not infer or quote words" in prompt
+        assert "Ignore legacy lyric and video-frame fields" in prompt
 
     def test_arc_family_default_lens_renders_base_and_lens(self):
-        analysis = {
-            "report": {
-                "duration_seconds": 180.0,
-                "detected_pulse_bpm": 92.0,
-                "felt_pulse_bpm": 92.0,
-            },
-            "perception": {
-                "summary": {"mean_attention": 0.8, "mean_pattern": 0.85},
-                "stream": [
-                    {"t": 0.0, "attention": 0.80, "pattern": 0.85, "pressure": 0.50, "body": 0.60}
-                ],
-            },
-        }
-
-        prompt = self.fn(analysis, mode="blind", template="arc-family", lens="default")
-
+        prompt = self.fn(self._minimal_analysis(), lens="default")
         assert "ARC Prompt Family Base" in prompt
-        assert "Sound Translation Test" in prompt
-        assert "Prose Shape" in prompt
-        assert "compress them into one stronger sentence or one combined event" in prompt
-        assert "Cut the weaker echo instead of proving the point again" in prompt
         assert "Default Lens" in prompt
-        assert "Avoid reusable full-page architecture" in prompt
-        assert "what would help the listener hear this more clearly" in prompt
-        assert "changed returns" in prompt
-        assert "Keep interpretation cumulative" in prompt
-        assert "shortest complete walk" in prompt
-        assert "Do not compress the song's governing sequence" in prompt
-        assert "A list of names is not coverage" in prompt
-        assert "Around 350 words is a soft floor, not a requirement to pad" in prompt
-        assert "longer tracks and genuinely eventful governing sequences may earn more" in prompt
-        assert (
-            "Write from the listening, not from the role of an agent completing an assignment"
-            in prompt
-        )
-        assert "not like proof of work" in prompt
-        assert "Listen as a person who actually lives with music" in prompt
-        assert "not like a system describing a track" in prompt
-        assert "the reader has the same recording playing and is reading beside it" in prompt
-        assert "not a demand for maximum coverage or constant commentary" in prompt
-        assert "read-along pages, not synchronized voice cues" in prompt
-        assert "Avoid habitual audience directions" in prompt
-        assert "closest broad lens to sitting beside someone for the whole song" in prompt
-        assert "Do not assume lyric and music are doing the same thing" in prompt
-        assert "Name a lyric/music relationship only when a specific audible interaction" in prompt
-        assert "make one silent editorial pass" in prompt
-        assert "three most useful things" in prompt
-        assert "Write in the publication's public voice" in prompt
-        assert "continuous with the surrounding corpus" in prompt
-        assert "Do not mention prompts, agents, private memory, or internal process" in prompt
-        assert "Sellemain" not in prompt
+        assert "Sound Translation Test" in prompt
+        assert "Vocal / Music Relationship" in prompt
         assert "## Galdr Analysis" in prompt
 
     def test_arc_family_lens_implies_template_when_omitted(self):
-        analysis = {
-            "report": {
-                "duration_seconds": 180.0,
-                "detected_pulse_bpm": 92.0,
-                "felt_pulse_bpm": 92.0,
-            },
-            "perception": {
-                "summary": {"mean_attention": 0.8, "mean_pattern": 0.85},
-                "stream": [
-                    {"t": 0.0, "attention": 0.80, "pattern": 0.85, "pressure": 0.50, "body": 0.60}
-                ],
-            },
-        }
-
-        prompt = self.fn(analysis, mode="blind", lens="structure")
-
+        prompt = self.fn(self._minimal_analysis(), lens="structure")
         assert "ARC Prompt Family Base" not in prompt
-        assert "Structure Lens" in prompt
-        assert "compact public track anatomy" in prompt
-        assert "This is the form map, not another sound essay" in prompt
+        assert "Structure lens" in prompt
+        assert "compact form map" in prompt
         assert "Output only the map" in prompt
-        assert "privately reconcile every available timing surface" in prompt
-        assert "Galdr stream events and structural events" in prompt
-        assert "reliable aligned lyric or caption timings" in prompt
-        assert "collapse that evidence into the cleanest major-section map" in prompt
-        assert "do not turn every event, lyric line, or micro-change into its own section" in prompt
-        assert "Account for the whole track" in prompt
-        assert "post-solo reset, reprise, or chorus return" in prompt
-        assert "prove the frame still works" in prompt
-        assert "Obey time inside the map" in prompt
-        assert "Each section note should describe what that span is doing when it arrives" in prompt
-        assert "Vary section language" in prompt
-        assert "section boundaries and section jobs" in prompt
-        assert "not another sound essay" in prompt
-        assert (
-            "treating a broad middle span as one section unless the evidence says it really is one sustained formal job"
-            in prompt
-        )
-        assert "3 to 6 short section headings" in prompt
-        assert "visibly shorter than the Sound lens" in prompt
-        assert "companion stance here becomes orientation rather than live chatter" in prompt
-        assert "Headings and bullets are explicitly allowed here" in prompt
-        assert "Every section heading must begin with a source-bound timestamp or range" in prompt
-        assert "do not emit an untimestamped section heading" in prompt
-        assert "hearing-stream evidence may suggest or confirm an entrance" in prompt
-        assert "sampled timestamps are neighborhoods rather than automatic onsets" in prompt
-        assert "do not use headings or bullets" not in prompt
 
     def test_arc_family_sound_lens_renders_shape_first_instructions(self):
         analysis = {
@@ -1138,7 +833,7 @@ class TestAssemblePrompt:
             },
         }
 
-        prompt = self.fn(analysis, mode="blind", template="arc-sound")
+        prompt = self.fn(analysis, template="arc-sound")
 
         assert "ARC Prompt Family Base" in prompt
         assert "Sound Lens" in prompt
@@ -1168,7 +863,7 @@ class TestAssemblePrompt:
             },
         }
 
-        prompt = self.fn(analysis, mode="blind", template="arc-dance")
+        prompt = self.fn(analysis, template="arc-dance")
 
         assert "ARC Prompt Family Base" in prompt
         assert "Dance Lens" in prompt
@@ -1184,80 +879,30 @@ class TestAssemblePrompt:
         assert "could test the claim while the track plays" in prompt
         assert "could be relabeled as a default listening experience" in prompt
 
-    def test_arc_family_meaning_lens_renders_human_situation_instructions(self):
-        analysis = {
-            "report": {
-                "duration_seconds": 180.0,
-                "detected_pulse_bpm": 92.0,
-                "felt_pulse_bpm": 92.0,
-            },
-            "perception": {
-                "summary": {"mean_attention": 0.8, "mean_pattern": 0.85},
-                "stream": [
-                    {"t": 0.0, "attention": 0.80, "pattern": 0.85, "pressure": 0.50, "body": 0.60}
-                ],
-            },
-        }
-
-        prompt = self.fn(analysis, mode="full", lens="meaning")
-
-        assert "ARC Prompt Family Base" not in prompt
-        assert "Meaning Lens" in prompt
-        assert "what the song is about" in prompt
-        assert "make the words a primary evidence layer" in prompt
-        assert "This lens is allowed to say what the song is about" in prompt
-        assert "post-listen interpretation, not a chronological companion page" in prompt
-        assert "Do **not** walk the song in time order" in prompt
-        assert "use sound only as proof or complication" in prompt
-        assert "already listened through the whole recording beside the reader" in prompt
-        assert "not a verdict from above" in prompt
-        assert "Do not include timestamps" in prompt
-        assert "hearing-stream evidence supports local voice" in prompt
+    def test_arc_family_meaning_lens_renders_audio_based_reading(self):
+        prompt = self.fn(self._minimal_analysis(), lens="meaning")
+        assert "# Meaning lens" in prompt
         assert "one governing claim" in prompt
-        assert "Shape: usually 4 to 7 paragraphs" not in prompt
+        assert "do not infer a lyrical argument" in prompt
+        assert "# ARC Prompt Family Base" not in prompt
 
-    def test_arc_family_named_concepts_require_audible_cause_and_varied_language(self):
-        analysis = {
-            "report": {
-                "duration_seconds": 180.0,
-                "detected_pulse_bpm": 92.0,
-                "felt_pulse_bpm": 92.0,
-            },
-            "perception": {
-                "summary": {"mean_attention": 0.8, "mean_pattern": 0.85},
-                "stream": [
-                    {"t": 0.0, "attention": 0.80, "pattern": 0.85, "pressure": 0.50, "body": 0.60}
-                ],
-            },
-        }
-
-        for lens in [
+    def test_arc_family_lenses_exclude_removed_lyric_study(self):
+        analysis = self._minimal_analysis()
+        for lens in (
             "default",
             "sound",
             "sound-sync",
             "dance",
             "structure",
             "meaning",
-            "lyrics-study",
             "classical",
             "ritual",
-        ]:
-            prompt = self.fn(analysis, mode="full", template="arc-family", lens=lens)
-
-            assert "body-lock" not in prompt
-            assert "mass lock" not in prompt
-            assert "Primary contract: lock" not in prompt
-            if lens in {"default", "sound", "dance", "lyrics-study", "classical", "ritual"}:
-                assert "body lock" in prompt
-                assert "may appear when they are the clearest exact description" in prompt
-                assert "Keep the audible cause nearby" in prompt
-                assert "Repetition is the failure, not use" in prompt
-                assert "Distinguish a named concept from raw detector output" in prompt
-            elif lens == "structure":
-                assert "body lock" in prompt
-                assert "the audible cause is nearby" in prompt
-                assert "Do not copy snake-case event labels" in prompt
-                assert "repeated abstract vocabulary" in prompt
+        ):
+            prompt = self.fn(analysis, template="arc-family", lens=lens)
+            assert prompt
+            assert "ARC-LENS-LYRICS-STUDY" not in prompt
+        with pytest.raises(ValueError, match="Unknown lens"):
+            self.fn(analysis, template="arc-family", lens="lyrics-study")
 
     def test_arc_family_lens_alias_selects_lens(self):
         analysis = {
@@ -1274,7 +919,7 @@ class TestAssemblePrompt:
             },
         }
 
-        prompt = self.fn(analysis, mode="blind", template="arc-classical")
+        prompt = self.fn(analysis, template="arc-classical")
 
         assert "ARC Prompt Family Base" in prompt
         assert "Classical Lens" in prompt
@@ -1301,7 +946,7 @@ class TestAssemblePrompt:
             },
         }
 
-        prompt = self.fn(analysis, mode="blind", template="arc-ritual")
+        prompt = self.fn(analysis, template="arc-ritual")
 
         assert "ARC Prompt Family Base" in prompt
         assert "Ritual Lens" in prompt
@@ -1359,7 +1004,7 @@ class TestAssemblePrompt:
         }
 
         with pytest.raises(ValueError, match="Unknown lens"):
-            self.fn(analysis, mode="blind", template="arc-family", lens="wrong")
+            self.fn(analysis, template="arc-family", lens="wrong")
 
 
 def test_assembly_provenance_without_witness_records_galdr_version():
@@ -1504,7 +1149,7 @@ def _sm308_analysis():
 def test_sm308_assemble_demotes_theory_and_vocal_labels():
     from galdr.assemble import assemble_prompt
 
-    prompt = assemble_prompt(_sm308_analysis(), mode="blind")
+    prompt = assemble_prompt(_sm308_analysis())
 
     assert "Attention:" in prompt
     assert "Pattern:" in prompt
@@ -1854,7 +1499,7 @@ class TestLufsPressureMotion:
                 }
             },
         }
-        prompt = assemble_prompt(analysis, mode="blind")
+        prompt = assemble_prompt(analysis)
 
         assert "pressure building" in prompt
         assert "releasing" in prompt
@@ -1897,7 +1542,7 @@ class TestLufsPressureMotion:
                 }
             },
         }
-        prompt = assemble_prompt(analysis, mode="blind")
+        prompt = assemble_prompt(analysis)
 
         assert "Local stream metrics:" in prompt
         assert "Groove comfort mean 0.420, peak 0.730" in prompt
@@ -1933,7 +1578,7 @@ class TestLufsPressureMotion:
             },
         }
 
-        prompt = assemble_prompt(analysis, mode="blind")
+        prompt = assemble_prompt(analysis)
 
         assert "0:10–0:40 — locked engine; expectation debt accumulating" in prompt
         assert "body capture 0.700 / comfort 0.440" in prompt
@@ -2132,7 +1777,7 @@ def test_assembled_metrics_include_body_language():
         "perception": {"summary": {"mean_attention": 0.7, "mean_pattern": 0.9}},
     }
 
-    prompt = assemble_prompt(analysis, mode="blind")
+    prompt = assemble_prompt(analysis)
 
     assert "Body: 0.810 (locked)" in prompt
     assert "strong motor capture" in prompt
@@ -2292,7 +1937,7 @@ def test_assembled_prompt_omits_ordinary_closing_silence_from_prose_events():
         },
     }
 
-    prompt = assemble_prompt(analysis, mode="blind")
+    prompt = assemble_prompt(analysis)
 
     assert "Silence returns" not in prompt
     assert "terminal_decay" not in prompt
@@ -2339,217 +1984,11 @@ def test_assembled_structural_events_include_reentry_language():
         },
     }
 
-    prompt = assemble_prompt(analysis, mode="blind")
+    prompt = assemble_prompt(analysis)
 
     assert "Silence returns" in prompt
     assert "return: continuation" in prompt
     assert "re-entry force" in prompt
-
-
-class TestContextConfidenceScoring:
-    def test_genius_hit_rejects_unrelated_result(self):
-        from galdr.fetch import _score_genius_hit
-
-        result = _score_genius_hit(
-            {
-                "title": "The History of England, Vol. I, Chap. 158",
-                "artist": "David Hume",
-                "full_title": "The History of England, Vol. I, Chap. 158 by David Hume",
-            },
-            artist="Example Ensemble",
-            title="Bright Signal",
-        )
-        assert result["confidence"] == "rejected"
-        assert result["use_in_prompt"] is False
-
-    def test_wikipedia_song_partial_match_can_be_low_but_usable(self):
-        from galdr.fetch import _score_wikipedia_result
-
-        result = _score_wikipedia_result(
-            {
-                "found": True,
-                "title": "Bright Signal",
-                "extract": "Bright Signal is a traditional ceremonial march.",
-            },
-            expected_name="The Bright Signal",
-            entity_type="song",
-        )
-        assert result["confidence"] in {"medium", "high"}
-        assert result["use_in_prompt"] is True
-
-    def test_wikipedia_song_rejects_title_match_without_expected_artist(self):
-        from galdr.fetch import _score_wikipedia_result
-
-        result = _score_wikipedia_result(
-            {
-                "found": True,
-                "title": "Bright Signal (Example Ensemble song)",
-                "extract": '"Bright Signal" is a song by Example Ensemble.',
-            },
-            expected_name="Bright Signal",
-            entity_type="song",
-            expected_artist="Reference Artist",
-        )
-
-        assert result["confidence"] == "rejected"
-        assert result["use_in_prompt"] is False
-        assert "song context lacks expected artist evidence" in result["match_reasons"]
-
-    def test_wikipedia_song_accepts_title_match_with_expected_artist(self):
-        from galdr.fetch import _score_wikipedia_result
-
-        result = _score_wikipedia_result(
-            {
-                "found": True,
-                "title": "Bright Signal (Reference Artist song)",
-                "extract": '"Bright Signal" is a song by Reference Artist.',
-            },
-            expected_name="Bright Signal",
-            entity_type="song",
-            expected_artist="Reference Artist",
-        )
-
-        assert result["confidence"] in {"medium", "high"}
-        assert result["use_in_prompt"] is True
-
-    def test_wikipedia_disambiguation_stub_rejected_even_with_title_match(self):
-        from galdr.fetch import _score_wikipedia_result
-
-        result = _score_wikipedia_result(
-            {
-                "found": True,
-                "title": "Bright Signal",
-                "extract": "Bright Signal may refer to:",
-            },
-            expected_name="Bright Signal",
-            entity_type="song",
-        )
-        assert result["confidence"] == "rejected"
-        assert result["use_in_prompt"] is False
-
-    def test_wikipedia_artist_prefers_music_qualified_page_over_disambiguation(self, monkeypatch):
-        import galdr.fetch as fetch
-
-        def fake_intro(title):
-            if title == "Example Band (band)":
-                return {
-                    "found": True,
-                    "title": "Example Band (band)",
-                    "extract": "Example Band is an American heavy metal band from Oakland, California.",
-                }
-            if title == "Example Band":
-                return {
-                    "found": True,
-                    "title": "Example band",
-                    "extract": "Example band may refer to:",
-                }
-            return {"found": False}
-
-        monkeypatch.setattr(fetch, "fetch_wikipedia_intro", fake_intro)
-
-        result = fetch.fetch_wikipedia_context("Example Band", entity_type="artist")
-
-        assert result["title"] == "Example Band (band)"
-        assert result["use_in_prompt"] is True
-
-    def test_genius_sanitizer_removes_live_ticket_cta(self):
-        from galdr.fetch import _sanitize_lyric_lines
-
-        lines = _sanitize_lyric_lines(
-            [
-                "See Example Band LiveGet tickets as low as $67",
-                "This is real lyric text",
-                "Embed",
-            ]
-        )
-
-        assert lines == ["This is real lyric text"]
-
-    def test_genius_translation_hit_rejected_by_title_bracket(self):
-        from galdr.fetch import _is_genius_translation_hit
-
-        hit = {
-            "title": "Reference Artist - Long Road (English Translation)",
-            "artist": "Genius English Translations",
-            "full_title": "Reference Artist - Long Road (English Translation) by Genius English Translations",
-            "url": "https://genius.com/Genius-english-translations-reference-artist-long-road-english-translation-lyrics",
-        }
-        is_trans, reason = _is_genius_translation_hit(hit)
-        assert is_trans is True
-        assert "translation marker in title" in reason
-
-    def test_genius_translation_hit_rejected_by_artist_name(self):
-        from galdr.fetch import _is_genius_translation_hit
-
-        hit = {
-            "title": "Long Road",
-            "artist": "Genius English Translations",
-            "full_title": "Reference Artist - Long Road (English Translation) by Genius English Translations",
-            "url": "https://genius.com/Genius-english-translations-reference-artist-long-road-english-translation-lyrics",
-        }
-        is_trans, reason = _is_genius_translation_hit(hit)
-        assert is_trans is True
-        assert "translation artist" in reason
-
-    def test_genius_translation_hit_accepted_when_clean(self):
-        from galdr.fetch import _is_genius_translation_hit
-
-        hit = {
-            "title": "Long Road",
-            "artist": "Reference Artist",
-            "full_title": "Reference Artist - Long Road",
-            "url": "https://genius.com/Reference-artist-long-road-lyrics",
-        }
-        is_trans, reason = _is_genius_translation_hit(hit)
-        assert is_trans is False
-        assert reason is None
-
-    def test_genius_search_prefers_non_translation_hit(self):
-        from galdr.fetch import _genius_search
-        import galdr.fetch as fetch
-
-        original_urlopen = fetch.urllib.request.urlopen
-
-        def fake_urlopen(req, *args, **kwargs):
-            return __import__("io").BytesIO(
-                __import__("json")
-                .dumps(
-                    {
-                        "response": {
-                            "hits": [
-                                {
-                                    "result": {
-                                        "path": "/Genius-english-translations-reference-artist-long-road-english-translation-lyrics",
-                                        "title": "Reference Artist - Long Road (English Translation)",
-                                        "full_title": "Reference Artist - Long Road (English Translation) by Genius English Translations",
-                                        "primary_artist": {"name": "Genius English Translations"},
-                                    }
-                                },
-                                {
-                                    "result": {
-                                        "path": "/Reference-artist-long-road-lyrics",
-                                        "title": "Long Road",
-                                        "full_title": "Reference Artist - Long Road",
-                                        "primary_artist": {"name": "Reference Artist"},
-                                    }
-                                },
-                            ]
-                        }
-                    }
-                )
-                .encode()
-            )
-
-        fetch.urllib.request.urlopen = fake_urlopen
-        try:
-            result = _genius_search("Reference Artist", "Long Road")
-            assert result is not None
-            assert result["artist"] == "Reference Artist"
-            assert result["url"] == "https://genius.com/Reference-artist-long-road-lyrics"
-            assert len(result.get("rejected_translation_hits", [])) == 1
-            assert "translation marker" in result["rejected_translation_hits"][0]["reason"]
-        finally:
-            fetch.urllib.request.urlopen = original_urlopen
 
 
 def test_salience_guide_is_advisory_and_preserves_metric_detail():
@@ -2590,7 +2029,7 @@ def test_salience_guide_is_advisory_and_preserves_metric_detail():
         },
     }
 
-    prompt = assemble_prompt(analysis, mode="blind")
+    prompt = assemble_prompt(analysis)
 
     assert "Metric tension: 0.360 (present)" in prompt
     assert "Local stream metrics:" in prompt
@@ -2762,7 +2201,7 @@ def test_assemble_renders_salience_axes_without_headline_forces():
         },
     }
 
-    prompt = assemble_prompt(analysis, mode="blind")
+    prompt = assemble_prompt(analysis)
 
     assert "Perceptual salience guide (advisory, not a filter):" in prompt
     assert "Primary contract: balanced_listener_state" in prompt
@@ -3434,7 +2873,6 @@ def test_packet_builds_generic_evidence_container(tmp_path):
                 "slug": slug,
                 "artist": "Packet Artist",
                 "title": "Packet Title",
-                "youtube_url": "https://www.youtube.com/watch?v=packet",
                 "lyrics": {
                     "source": "genius",
                     "confidence": "high",
@@ -3480,7 +2918,6 @@ def test_packet_builds_generic_evidence_container(tmp_path):
         "slug": slug,
         "title": "Packet Title",
         "artist": "Packet Artist",
-        "source_refs": [{"kind": "youtube", "url": "https://www.youtube.com/watch?v=packet"}],
     }
     assert set(packet) == {
         "metadata",
@@ -3496,19 +2933,14 @@ def test_packet_builds_generic_evidence_container(tmp_path):
     }
     assert any(item["role"] == "listener_state_stream" for item in packet["artifacts"])
     assert any(item["kind"] == "arc_span" for item in packet["timeline"])
-    assert packet["collections"]["lyrics"]["status"] == "verified"
-    assert packet["collections"]["lyrics"]["items"][0]["line_count"] == 2
+    assert "lyrics" not in packet["collections"]
     assert packet["collections"]["background"]["items"][0]["source_ref"] == "artist_context"
     assert any(
         claim["kind"] == "song_context_claim"
         and claim["text"] == "The artist described this as a breakup song."
         for claim in packet["claims"]
     )
-    assert any(
-        claim["kind"] == "song_context_lyric_reference"
-        and claim["text"] == "the named character: a person in the artist's life"
-        for claim in packet["claims"]
-    )
+    assert all(claim["kind"] != "song_context_lyric_reference" for claim in packet["claims"])
     assert any(
         item["kind"] == "song_context_source_notes"
         and item["items"] == ["This source note is evidence context, not policy."]
@@ -3516,87 +2948,6 @@ def test_packet_builds_generic_evidence_container(tmp_path):
     )
     assert "Do not quote lyrics directly." not in json.dumps(packet)
     assert packet["views"] == {}
-
-
-def test_packet_marks_provider_timed_lyrics_as_distinct_timing_surface(tmp_path):
-    from galdr.packet import build_packet_from_disk
-
-    slug = "packet-provider-timed-lyrics"
-    track_dir = tmp_path / slug
-    track_dir.mkdir()
-    (track_dir / f"{slug}_report.json").write_text(
-        json.dumps({"track": slug, "duration_seconds": 8.0})
-    )
-    (track_dir / "context.json").write_text(
-        json.dumps(
-            {
-                "slug": slug,
-                "lyrics": {
-                    "source": "genius+youtube-music-timed-lyrics",
-                    "confidence": "high",
-                    "genius_text": "clean text",
-                    "full_text": "clean text",
-                    "timed_lyrics_source": {
-                        "provider_source": "Source: Musixmatch",
-                        "lyrics_browse_id": "MPLYt_demo",
-                    },
-                    "timed_lines": [
-                        {"ts": "0:10.65", "start": 10.65, "text": "provider timed words"}
-                    ],
-                    "caption_lines": [],
-                },
-            }
-        )
-    )
-
-    packet = build_packet_from_disk(slug, tmp_path)
-    lyrics = packet["collections"]["lyrics"]
-
-    assert lyrics["timing"] == {
-        "kind": "provider_timed_lyrics",
-        "surface": "timed_lines",
-        "confidence": "provider",
-        "line_count": 1,
-        "provider_source": "Source: Musixmatch",
-        "provider_ref": "MPLYt_demo",
-    }
-    assert lyrics["timed_lines"][0]["text"] == "provider timed words"
-    assert "caption_lines" not in lyrics
-
-
-def test_packet_marks_autocaptions_as_coarse_timing_surface(tmp_path):
-    from galdr.packet import build_packet_from_disk
-
-    slug = "packet-autocaption-lyrics"
-    track_dir = tmp_path / slug
-    track_dir.mkdir()
-    (track_dir / f"{slug}_report.json").write_text(
-        json.dumps({"track": slug, "duration_seconds": 8.0})
-    )
-    (track_dir / "context.json").write_text(
-        json.dumps(
-            {
-                "slug": slug,
-                "lyrics": {
-                    "source": "youtube-auto-captions",
-                    "confidence": "high",
-                    "full_text": "caption words",
-                    "caption_lines": [{"ts": "0:01", "start": 1.0, "text": "caption words"}],
-                },
-            }
-        )
-    )
-
-    packet = build_packet_from_disk(slug, tmp_path)
-    lyrics = packet["collections"]["lyrics"]
-
-    assert lyrics["timing"] == {
-        "kind": "youtube_autocaption_timing",
-        "surface": "caption_lines",
-        "confidence": "coarse_asr",
-        "line_count": 1,
-    }
-    assert lyrics["caption_lines"][0]["text"] == "caption words"
 
 
 def test_packet_timeline_uses_section_arc_structural_events(tmp_path):
@@ -3719,457 +3070,6 @@ def test_packet_cli_writes_json_file(tmp_path):
 
 
 # ── caption cue confidence helpers ────────────────────────────────────
-
-
-def test_parse_vtt_cues_preserves_end_times_and_strips_music_note_wrappers(tmp_path):
-    from galdr.captions import parse_vtt_cues, timed_lyric_segments
-
-    path = tmp_path / "song.en.vtt"
-    path.write_text(
-        "WEBVTT\n\n"
-        "00:00:01.000 --> 00:00:03.500\n"
-        "♪ I hurt myself today to see if I still feel ♪\n\n"
-        "00:00:04.000 --> 00:00:06.000\n"
-        "(slow quiet piano music)\n",
-        encoding="utf-8",
-    )
-
-    cues = parse_vtt_cues(path)
-
-    assert cues[0]["start"] == pytest.approx(1.0)
-    assert cues[0]["end"] == pytest.approx(3.5)
-    assert cues[0]["normalized_text"] == "I hurt myself today to see if I still feel"
-    assert cues[0]["kind"] == "lyric"
-    assert cues[0]["confidence"] == "high"
-    assert cues[1]["kind"] == "stage"
-    assert cues[1]["confidence"] == "rejected"
-    assert timed_lyric_segments(cues) == [
-        {
-            "start": 1.0,
-            "end": 3.5,
-            "ts": "0:01.00",
-            "text": "I hurt myself today to see if I still feel",
-            "source": "timed-caption",
-            "confidence": "high",
-        }
-    ]
-
-
-def test_caption_confidence_rejects_short_asr_fragments_as_lyric_timing_evidence(tmp_path):
-    from galdr.captions import parse_vtt_cues, timed_lyric_segments
-
-    path = tmp_path / "negative.en.vtt"
-    path.write_text(
-        "WEBVTT\n\n"
-        "00:00:01.000 --> 00:00:02.000\n"
-        "my life\n\n"
-        "00:00:03.000 --> 00:00:04.000\n"
-        "oh a\n\n"
-        "00:00:05.000 --> 00:00:06.000\n"
-        "[Music]\n",
-        encoding="utf-8",
-    )
-
-    cues = parse_vtt_cues(path)
-
-    assert [cue["kind"] for cue in cues] == ["caption", "caption", "stage"]
-    assert timed_lyric_segments(cues) == []
-
-
-def test_caption_confidence_accepts_clean_dense_lyrics_and_keeps_raw_captions(tmp_path):
-    from galdr.captions import parse_vtt_cues, timed_lyric_segments
-
-    path = tmp_path / "dense.en.vtt"
-    path.write_text(
-        "WEBVTT\n\n"
-        "00:00:10.000 --> 00:00:12.000\n"
-        "We're up all night to get lucky\n\n"
-        "00:00:12.000 --> 00:00:13.000\n"
-        "you\n",
-        encoding="utf-8",
-    )
-
-    cues = parse_vtt_cues(path)
-    lyrics = timed_lyric_segments(cues)
-
-    assert len(cues) == 2
-    assert lyrics[0]["text"] == "We're up all night to get lucky"
-    assert lyrics[0]["confidence"] == "high"
-    assert cues[1]["kind"] == "caption"
-    assert len(lyrics) == 1
-
-
-def test_fetch_does_not_promote_rejected_autocaptions_to_lyric_timestamps(tmp_path, monkeypatch):
-    from galdr import fetch
-
-    audio_dir = tmp_path / "audio"
-    analysis_dir = tmp_path / "analysis"
-    vtt_path = audio_dir / "demo-song.en.vtt"
-
-    def fake_download_youtube(url, audio_dir_arg, slug, cookies_from_browser=None):
-        audio_dir_arg.mkdir(parents=True, exist_ok=True)
-        vtt_path.write_text(
-            "WEBVTT\n\n"
-            "00:00:01.000 --> 00:00:03.000\n"
-            "[Music] you\n\n"
-            "00:00:03.000 --> 00:00:04.000\n"
-            "oh\n",
-            encoding="utf-8",
-        )
-        return {
-            "audio_file": str(audio_dir_arg / f"{slug}.mp3"),
-            "captions_file": str(vtt_path),
-            "downloaded_at": "2026-01-01T00:00:00Z",
-            "audio_sha256": "fake",
-        }
-
-    def fake_genius_lyrics(artist, title):
-        return {
-            "found": True,
-            "url": "https://genius.example/demo",
-            "lines": ["Hey you, big star", "Shove it aside"],
-            "confidence": "high",
-            "match_score": 1.0,
-            "match_reasons": [],
-            "use_in_prompt": True,
-            "candidate_title": title,
-            "candidate_artist": artist,
-        }
-
-    monkeypatch.setattr(fetch, "download_youtube", fake_download_youtube)
-    monkeypatch.setattr(fetch, "fetch_genius_lyrics", fake_genius_lyrics)
-
-    context = fetch.fetch_track(
-        "demo-song",
-        "Demo Artist",
-        "Demo Song",
-        analysis_dir,
-        audio_dir,
-        url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        skip_wikipedia=True,
-    )
-
-    assert context["lyrics"]["source"] == "genius"
-    assert context["lyrics"]["genius_text"] == "Hey you, big star\nShove it aside"
-    assert context["lyrics"]["caption_lines"] == []
-
-
-def test_fetch_stores_provider_timed_lyrics_with_genius(tmp_path, monkeypatch):
-    from galdr import fetch
-
-    audio_dir = tmp_path / "audio"
-    analysis_dir = tmp_path / "analysis"
-
-    def fake_download_youtube(url, audio_dir_arg, slug, cookies_from_browser=None):
-        audio_dir_arg.mkdir(parents=True, exist_ok=True)
-        return {
-            "audio_file": str(audio_dir_arg / f"{slug}.mp3"),
-            "captions_file": None,
-            "downloaded_at": "2026-01-01T00:00:00Z",
-            "audio_sha256": "fake",
-        }
-
-    def fake_provider_timed_lyrics(video_id):
-        return {
-            "found": True,
-            "source": "youtube-music-timed-lyrics",
-            "provider": "youtube-music",
-            "provider_source": "Source: Musixmatch",
-            "lyrics_browse_id": "MPLYt_demo",
-            "video_id": video_id,
-            "has_timestamps": True,
-            "line_count": 1,
-            "timed_lines": [
-                {
-                    "start": 10.65,
-                    "end": 15.1,
-                    "ts": "0:10.65",
-                    "text": "provider timed words",
-                    "source": "youtube-music-timed-lyrics",
-                    "confidence": "provider-timed",
-                }
-            ],
-        }
-
-    def fake_genius_lyrics(artist, title):
-        return {
-            "found": True,
-            "url": "https://genius.example/demo",
-            "lines": ["Clean lyric text"],
-            "confidence": "high",
-            "match_score": 1.0,
-            "match_reasons": [],
-            "use_in_prompt": True,
-            "candidate_title": title,
-            "candidate_artist": artist,
-        }
-
-    monkeypatch.setattr(fetch, "download_youtube", fake_download_youtube)
-    monkeypatch.setattr(fetch, "fetch_provider_timed_lyrics", fake_provider_timed_lyrics)
-    monkeypatch.setattr(fetch, "fetch_genius_lyrics", fake_genius_lyrics)
-
-    context = fetch.fetch_track(
-        "demo-song",
-        "Demo Artist",
-        "Demo Song",
-        analysis_dir,
-        audio_dir,
-        url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        skip_wikipedia=True,
-    )
-
-    assert context["lyrics"]["source"] == "genius+youtube-music-timed-lyrics"
-    assert context["lyrics"]["timed_lines"][0]["ts"] == "0:10.65"
-    assert context["lyrics"]["timed_lyrics_source"]["provider_source"] == "Source: Musixmatch"
-    assert context["lyrics"]["caption_lines"] == []
-    assert context["lyrics"]["genius_text"] == "Clean lyric text"
-
-
-def test_fetch_uses_provider_timed_lyrics_when_genius_missing(tmp_path, monkeypatch):
-    from galdr import fetch
-
-    audio_dir = tmp_path / "audio"
-    analysis_dir = tmp_path / "analysis"
-
-    def fake_download_youtube(url, audio_dir_arg, slug, cookies_from_browser=None):
-        audio_dir_arg.mkdir(parents=True, exist_ok=True)
-        return {
-            "audio_file": str(audio_dir_arg / f"{slug}.mp3"),
-            "captions_file": None,
-            "downloaded_at": "2026-01-01T00:00:00Z",
-            "audio_sha256": "fake",
-        }
-
-    monkeypatch.setattr(fetch, "download_youtube", fake_download_youtube)
-    monkeypatch.setattr(
-        fetch,
-        "fetch_provider_timed_lyrics",
-        lambda video_id: {
-            "found": True,
-            "source": "youtube-music-timed-lyrics",
-            "provider": "youtube-music",
-            "provider_source": "Source: LyricFind",
-            "lyrics_browse_id": "MPLYt_demo",
-            "video_id": video_id,
-            "has_timestamps": True,
-            "line_count": 1,
-            "timed_lines": [{"ts": "0:01.00", "text": "timed only", "start": 1.0, "end": 2.0}],
-        },
-    )
-    monkeypatch.setattr(
-        fetch,
-        "fetch_genius_lyrics",
-        lambda artist, title: {"found": False, "reason": "no match"},
-    )
-
-    context = fetch.fetch_track(
-        "demo-song",
-        "Demo Artist",
-        "Demo Song",
-        analysis_dir,
-        audio_dir,
-        url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        skip_wikipedia=True,
-    )
-
-    assert context["lyrics"]["source"] == "youtube-music-timed-lyrics"
-    assert context["lyrics"]["timed_lines"][0]["text"] == "timed only"
-    assert context["lyrics"]["full_text"] == "timed only"
-    assert context["lyrics"]["genius_text"] is None
-
-
-def test_provider_timed_lyrics_normalizes_provider_lines(monkeypatch):
-    from galdr import provider_timed_lyrics
-
-    class FakeYTMusic:
-        def get_watch_playlist(self, videoId):
-            assert videoId == "DO0yaw3Wj1A"
-            return {"lyrics": "MPLYt_demo"}
-
-        def get_lyrics(self, browse_id, timestamps=False):
-            assert browse_id == "MPLYt_demo"
-            assert timestamps is True
-            return {
-                "hasTimestamps": True,
-                "source": "Source: Musixmatch",
-                "lyrics": [
-                    {"text": "♪", "start_time": 0, "end_time": 1000, "id": 0},
-                    {"text": "Timed words", "start_time": 10650, "end_time": 15100, "id": 1},
-                ],
-            }
-
-    monkeypatch.setattr(provider_timed_lyrics, "YTMusic", FakeYTMusic)
-
-    result = provider_timed_lyrics.fetch_provider_timed_lyrics("DO0yaw3Wj1A")
-
-    assert result["found"] is True
-    assert result["provider_source"] == "Source: Musixmatch"
-    assert result["line_count"] == 1
-    assert result["timed_lines"] == [
-        {
-            "start": 10.65,
-            "end": 15.1,
-            "ts": "0:10.65",
-            "text": "Timed words",
-            "source": "youtube-music-timed-lyrics",
-            "confidence": "provider-timed",
-            "line_id": 1,
-        }
-    ]
-
-
-def test_provider_timed_lyrics_recovers_raw_rows_after_cuerange_error(monkeypatch):
-    from galdr import provider_timed_lyrics
-
-    class MobileContext:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
-    class FakeYTMusic:
-        def get_watch_playlist(self, videoId):
-            assert videoId == "DO0yaw3Wj1A"
-            return {"lyrics": "MPLYt_demo"}
-
-        def get_lyrics(self, browse_id, timestamps=False):
-            assert browse_id == "MPLYt_demo"
-            assert timestamps is True
-            raise KeyError("cueRange")
-
-        def as_mobile(self):
-            return MobileContext()
-
-        def _send_request(self, endpoint, payload):
-            assert endpoint == "browse"
-            assert payload == {"browseId": "MPLYt_demo"}
-            return {
-                "contents": {
-                    "elementRenderer": {
-                        "newElement": {
-                            "type": {
-                                "componentType": {
-                                    "model": {
-                                        "timedLyricsModel": {
-                                            "lyricsData": {
-                                                "timedLyricsData": [
-                                                    {
-                                                        "lyricLine": "♪",
-                                                        "cueRange": {
-                                                            "startTimeMilliseconds": "0",
-                                                            "endTimeMilliseconds": "1000",
-                                                            "metadata": {"id": "0"},
-                                                        },
-                                                    },
-                                                    {
-                                                        "lyricLine": "Timed words",
-                                                        "cueRange": {
-                                                            "startTimeMilliseconds": "10650",
-                                                            "endTimeMilliseconds": "15100",
-                                                            "metadata": {"id": "1"},
-                                                        },
-                                                    },
-                                                ],
-                                                "sourceMessage": "Source: LyricFind",
-                                            },
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-    monkeypatch.setattr(provider_timed_lyrics, "YTMusic", FakeYTMusic)
-
-    result = provider_timed_lyrics.fetch_provider_timed_lyrics("DO0yaw3Wj1A")
-
-    assert result["found"] is True
-    assert result["provider_source"] == "Source: LyricFind"
-    assert result["line_count"] == 1
-    assert result["timed_lines"][0]["text"] == "Timed words"
-    assert result["timed_lines"][0]["start"] == 10.65
-    assert result["timed_lines"][0]["end"] == 15.1
-
-
-def test_provider_timed_lyrics_marks_cuerange_less_rows_as_untimed(monkeypatch):
-    from galdr import provider_timed_lyrics
-
-    class MobileContext:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
-    class FakeYTMusic:
-        def get_watch_playlist(self, videoId):
-            assert videoId == "Tn7wvu8R4Wk"
-            return {"lyrics": "MPLYt_demo"}
-
-        def get_lyrics(self, browse_id, timestamps=False):
-            assert browse_id == "MPLYt_demo"
-            assert timestamps is True
-            raise KeyError("cueRange")
-
-        def as_mobile(self):
-            return MobileContext()
-
-        def _send_request(self, endpoint, payload):
-            assert endpoint == "browse"
-            assert payload == {"browseId": "MPLYt_demo"}
-            return {
-                "contents": {
-                    "elementRenderer": {
-                        "newElement": {
-                            "type": {
-                                "componentType": {
-                                    "model": {
-                                        "timedLyricsModel": {
-                                            "lyricsData": {
-                                                "timedLyricsData": [
-                                                    {"lyricLine": "La nuit comme une toile"},
-                                                    {"lyricLine": "Suspendue s'effondre"},
-                                                ],
-                                                "sourceMessage": "Source: LyricFind",
-                                            },
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-    monkeypatch.setattr(provider_timed_lyrics, "YTMusic", FakeYTMusic)
-
-    result = provider_timed_lyrics.fetch_provider_timed_lyrics("Tn7wvu8R4Wk")
-
-    assert result["found"] is False
-    assert result["reason"] == "Provider lyrics are not timed"
-    assert result["lyrics_available"] is True
-    assert result["untimed_line_count"] == 2
-    assert result["provider_source"] == "Source: LyricFind"
-    assert result["error"] == "KeyError: 'cueRange'"
-
-
-def test_provider_timed_lyrics_fails_soft_on_provider_error(monkeypatch):
-    from galdr import provider_timed_lyrics
-
-    class FakeYTMusic:
-        def get_watch_playlist(self, videoId):
-            raise KeyError("cueRange")
-
-    monkeypatch.setattr(provider_timed_lyrics, "YTMusic", FakeYTMusic)
-
-    result = provider_timed_lyrics.fetch_provider_timed_lyrics("dQw4w9WgXcQ")
-
-    assert result["found"] is False
-    assert result["reason"] == "Provider timed lyrics fetch failed"
-    assert "KeyError" in result["error"]
 
 
 class TestSurfaceFeatureBank:
@@ -4402,6 +3302,8 @@ def test_listen_absent_or_opaque_context(tmp_path, monkeypatch, context_bytes):
 
     assert (output_dir / "track_report.json").read_text() == "new report"
     assert (output_dir / "galdr-complete.json").is_file()
+    completion = json.loads((output_dir / "galdr-complete.json").read_text())
+    assert completion["audio_file"] == str((tmp_path / "track.wav").resolve())
     if context_bytes is None:
         assert not (output_dir / "context.json").exists()
     else:

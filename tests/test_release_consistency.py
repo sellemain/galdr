@@ -24,8 +24,8 @@ def test_cli_and_lock_versions_match_skill_packaging_revision_is_separate():
     self_package = lock.split('[[package]]\nname = "galdr"\n', 1)[1].split("[[package]]", 1)[0]
 
     expected = _quoted_field(project, "version")
-    assert _quoted_field(skill, "version") == "0.7.3"
-    assert expected == "0.7.2"
+    assert _quoted_field(skill, "version") == "0.8.0"
+    assert expected == "0.8.0"
     assert _quoted_field(self_package, "version") == expected
     assert distribution("galdr").version == expected
 

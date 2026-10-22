@@ -11,7 +11,7 @@ The governing question is: **what movement becomes possible here, and how does t
 
 Do not print this model. Let it prevent a generic chronological sound walk.
 
-Use audio evidence first. Let lyrics, title, context, or scene enter only when they clarify a movement function. Do not write a genre history or a club review.
+Use audio evidence first. Let manually supplied context enter only when it clarifies a movement function. Do not write a genre history or a club review.
 
 Obey time. Describe the movement contract as it is taught. Do not use a later drop, breakdown, chant, release, or refusal to explain the opening before the body has been trained toward it.
 
@@ -21,7 +21,7 @@ Pressure belongs here only when it changes movement. If the low end thickens, sa
 
 Describe movement concretely enough that a listener could test the claim while the track plays. Do not settle for saying that the beat, pulse, groove, or low end "keeps the body moving." Name the action, timing, constraint, or change in use.
 
-Do not retell lyric meaning, atmosphere, or the full sound arc merely to remain comprehensive. Include them only when they alter the movement contract. If the draft could be relabeled as a default listening experience without losing its argument, rewrite it around movement mechanics or return a compact boundary reading.
+Do not retell atmosphere or the full sound arc merely to remain comprehensive. Include those only when they alter the movement contract. If the draft could be relabeled as a default listening experience without losing its argument, rewrite it around movement mechanics or return a compact boundary reading.
 
 Do not force dance language onto a track that only has a beat. If the movement contract is weak, write a compact boundary reading: what is dance-adjacent, what fails to become dance, and which sound facts prove that boundary.
 

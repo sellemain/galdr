@@ -44,7 +44,7 @@ base64 rather than through Google's temporary Files API. Use `--model` to
 override the model. The adapter requests JSON mode and applies the same packet
 validation locally; provider-side JSON Schema translation varies by endpoint.
 
-The listening model does not receive Galdr analysis, fetched background, or lyric text. This keeps its sensory account independent until the later assembly step.
+The listening model does not receive Galdr analysis, manually supplied background, or lyric text. This keeps its sensory account independent until the later assembly step.
 
 This command uploads the exact audio file to the selected provider and may incur provider charges. Direct Gemini uploads use Google's temporary Files API and Galdr attempts to delete that file after the request; OpenRouter receives the audio inline. Both routes record the model plus audio and prompt hashes, validate the response locally, and refuse to overwrite an existing packet by default.
 
@@ -69,12 +69,11 @@ For a batch pipeline, live-probe each allowlisted model before relying on it. Re
 ```bash
 galdr assemble my-track \
   --template arc \
-  --mode full \
   --witness-packet inner-ear.json \
   > final-writing-prompt.md
 ```
 
-Assembly rejects a witness whose asserted track label conflicts with the requested analysis slug or any loaded module, or whose supplied SHA-256 conflicts with a stored analysis source hash. Hearing-stream `track` must be the exact Galdr slug for the requested assembly; a title-shaped label is not accepted as an alias. The requested slug alone is not artifact identity: context-only assembly remains unverified. New analysis artifacts record source-path SHA-256 values sampled before and after audio decoding; this checks ordinary replacement but does not pin a stable file descriptor or prove the exact decoded bytes. Galdr does not rehash an old path during assembly. A matching hash is a metadata assertion match, not authentication of a model response or proof that a historical artifact was correctly produced. If some loaded analysis identity or hashes are missing, the match is marked partial and those portions remain unverified. Renaming or replacing a source path after analysis does not change the stored comparison. Legacy packets without a hash remain usable with an explicit audio-unverified notice in the prompt and optional assembly provenance. Hearing streams may supply `audio_sha256` at the packet top level; Inner Ear packets use `subject.audio_sha256`. If either side lacks a comparable hash, Galdr cannot verify source-byte equality and says so. `--template inner-ear` emits only the discovery contract and does not include or bind a supplied witness.
+Assembly rejects a witness whose asserted track label conflicts with the requested analysis slug or any loaded module, or whose supplied SHA-256 conflicts with a stored analysis source hash. Hearing-stream `track` must be the exact Galdr slug for the requested assembly; a title-shaped label is not accepted as an alias. The requested slug alone is not artifact identity; assembly now requires analysis, and missing source hashes still leave audio identity unverified. New analysis artifacts record source-path SHA-256 values sampled before and after audio decoding; this checks ordinary replacement but does not pin a stable file descriptor or prove the exact decoded bytes. Galdr does not rehash an old path during assembly. A matching hash is a metadata assertion match, not authentication of a model response or proof that a historical artifact was correctly produced. If some loaded analysis identity or hashes are missing, the match is marked partial and those portions remain unverified. Renaming or replacing a source path after analysis does not change the stored comparison. Legacy packets without a hash remain usable with an explicit audio-unverified notice in the prompt and optional assembly provenance. Hearing streams may supply `audio_sha256` at the packet top level; Inner Ear packets use `subject.audio_sha256`. If either side lacks a comparable hash, Galdr cannot verify source-byte equality and says so. `--template inner-ear` emits only the discovery contract and does not include or bind a supplied witness.
 
 When writing prompt/provenance files, assembly preserves the mode of existing regular files. Output symlinks are rejected before writing rather than replaced or followed. If publication fails and rollback cannot restore an earlier output, the old bytes remain in a reported backup path for manual recovery; this is not a crash-durable multi-file transaction.
 
@@ -107,7 +106,6 @@ They are an alternate optional witness shape for Arc/family assemble, not a repl
 ```bash
 galdr assemble my-track \
   --template arc \
-  --mode full \
   --witness-packet hearing-stream.json \
   > final-writing-prompt.md
 ```

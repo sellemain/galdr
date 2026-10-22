@@ -26,7 +26,6 @@ Use the manual CLI path below if you want to run the commands yourself, wire Gal
 - **Structural events and evidence:** pattern breaks, silence/re-entry candidates and pressure shifts, alongside report-level tempo confidence and separate harmony, melody, and overtone features.
 - **Prompt packets for AI agents:** assembled evidence for Claude, `llm`, OpenClaw, or another runtime.
 - **Experience documents:** reproducible examples of measured audio evidence becoming grounded listening prose.
-- **Optional video-frame support:** frames around structural moments when the music video matters.
 - **Optional Inner Ear packets:** audio-capable models can file bounded sensory evidence for a separate editorial model.
 
 ## Origin
@@ -38,7 +37,7 @@ An AI was given music to listen to. The measurement framework was built while li
 That loop developed across a wide range of vocal, instrumental, orchestral, electronic, folk, pop, metal, and experimental recordings.
 galdr makes listening inspectable as it unfolds. A track becomes a sequence of attention shifts, pressure changes, expectation, release, and memory. galdr approximates parts of that movement with inspectable audio-derived traces; a listener or agent still has to interpret them.
 
-That is where galdr became useful. It gives an agent evidence it did not have before: not just metadata, lyrics, or genre memory, but a structured account of what the audio did. The output is deterministic enough to compare, structured enough to inspect, and strange enough to keep the question open.
+That is where galdr became useful. It gives an agent evidence it did not have before: not just metadata or genre memory, but a structured account of what the audio did. The output is deterministic enough to compare, structured enough to inspect, and strange enough to keep the question open.
 
 ## Install
 
@@ -68,7 +67,7 @@ Without `uv`:
 pip install -e .
 ```
 
-Requirements: Python 3.10+ and `ffmpeg` for common audio/video formats.
+Requirements: Python 3.11+ and `ffmpeg` for common audio formats.
 
 Or run the published container without installing Python or ffmpeg on the host:
 
@@ -80,22 +79,20 @@ docker run --rm \
   listen audio/song.mp3 --name song
 ```
 
-The mounted directory owns the durable `audio/`, `analysis/`, and `.galdr/` data. See [Run Galdr with Docker](docs/DOCKER.md) for fetch, cache, worker, and permission examples.
+The mounted directory owns the durable `audio/`, `analysis/`, and `.galdr/` data. See [Run Galdr with Docker](docs/DOCKER.md) for local-file, cache, worker, and permission examples.
 
-## Quick start: YouTube to listening prompt
+## Quick start: local audio to listening prompt
+
+Supply a local MP3 or another supported audio file (WAV, FLAC, OGG, M4A, or AIFF). Galdr analyzes the file you provide.
 
 ```bash
-# 1. Fetch and analyze. The slug is derived from the YouTube title.
-galdr fetch '<url>' --analyze
+# 1. Analyze the file (the slug defaults to a safe form of the filename)
+galdr listen audio/my-track.mp3 --name my-track
 
-# Example output:
-#   Slug : my-track
-#   Next : galdr assemble my-track --template arc --mode full
+# 2. Assemble a structured prompt from audio evidence
+galdr assemble my-track --template arc > prompt.txt
 
-# 2. Assemble a structured prompt from the analysis
-galdr assemble my-track --template arc --mode full > prompt.txt
-
-# 3. Send the prompt to a model
+# 3. Send the reviewed prompt to a model, if desired
 cat prompt.txt | llm
 cat prompt.txt | claude
 ```
@@ -103,29 +100,29 @@ cat prompt.txt | claude
 Useful variants:
 
 ```bash
-# Blind listening: structural data only, no lyrics/background
-galdr assemble my-track --template arc --mode blind | claude
+# Audio-only listening: structural data without supplied background
+galdr assemble my-track --template arc | claude
 
 # Sound as physical shape, pressure, density, space, body, and motion
-galdr assemble my-track --template arc-family --lens sound --mode blind | claude
+galdr assemble my-track --template arc-family --lens sound | claude
 
 # Movement contract for dance-aware tracks
-galdr assemble my-track --template arc-family --lens dance --mode blind | claude
+galdr assemble my-track --template arc-family --lens dance | claude
 
-# Human situation carried by sound, lyrics, and arrangement
-galdr assemble my-track --template arc-family --lens meaning --mode full | claude
+# Human situation carried by sound and arrangement
+galdr assemble my-track --template arc-family --lens meaning | claude
 
 # Data-first packet, no prose template
-galdr assemble my-track --mode full
+galdr assemble my-track
 ```
 
-The ARC prompt family routes to a deliberate reading contract. Read-along lenses share a grounding base where that posture fits; `meaning`, `structure`, and `sound-sync` use standalone contracts so they do not inherit prose rules that contradict their jobs. Available lenses are `default`, `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `lyrics-study`, `classical`, and `ritual`. `sound` and `sound-sync` should use `--mode blind`; when exact vocal alignment matters, add a `galdr.vocal_timing.v1` packet with `--vocal-timing-packet`. The packet accepts only timestamps and provenance, rejects lyric text fields, and treats gaps as candidates that still require audio confirmation. Use `arc` for the standard listening-experience prompt; use `arc-family` when you want a deliberate reading mode.
+The ARC prompt family routes to a deliberate reading contract. Read-along lenses share a grounding base where that posture fits; `meaning`, `structure`, and `sound-sync` use standalone contracts so they do not inherit prose rules that contradict their jobs. Available lenses are `default`, `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `classical`, and `ritual`. `sound` and `sound-sync` use audio-derived evidence; when exact vocal alignment matters, add a `galdr.vocal_timing.v1` packet with `--vocal-timing-packet`. The packet accepts only timestamps and provenance, rejects lyric text fields, and treats gaps as candidates that still require audio confirmation. Use `arc` for the standard listening-experience prompt; use `arc-family` when you want a deliberate reading mode.
 
 ```json
 {
   "schema": "galdr.vocal_timing.v1",
   "durationSec": 180.0,
-  "source": "same-recording-captions",
+  "source": "manual-audio-review",
   "windows": [
     {"start": 45.16, "end": 51.16, "endKind": "observed"},
     {"start": 70.68, "end": null, "endKind": "unknown"}
@@ -173,33 +170,9 @@ jq '.stream[0:10]' analysis/my-track/my-track_stream.json
 jq '.summary' analysis/my-track/my-track_perception.json
 ```
 
-The assembled prompt includes source context, structural events, harmonic and melodic data, lyrics when available, and video-frame descriptions when present. Automated lyrics, provider-timed lyrics, and captions are context, not proof; verify central words for release-quality prose.
+The assembled prompt includes structural events and harmonic, melodic, and other audio-derived evidence. Legacy `context.json` files are not included implicitly. Use `--context-file PATH` to add caller-supplied metadata, background, or data explicitly; lyric and video-frame fields remain ignored. Custom prompt files are accepted with `--template PATH`.
 
 For models that accept audio, Galdr can request an independent Inner Ear listen and later reconcile that witness packet with its computed analysis. Optional Gemini and OpenRouter adapters provide an explicit end-to-end command while normal analysis stays local and credential-free. See [Inner Ear witness packets](docs/INNER-EAR.md).
-
-## Listening experiences
-
-Published listening experiences show how measured audio evidence becomes grounded listening prose.
-
-- Modern / vocal:
-  - [Queen - Bohemian Rhapsody](https://sellemain.com/listen/queen-bohemian-rhapsody)
-  - [Aurora - Runaway](https://sellemain.com/listen/aurora-runaway)
-  - [Chelsea Wolfe - 16 Psyche](https://sellemain.com/listen/chelsea-wolfe-16-psyche)
-- Folk / ritual:
-  - [Wardruna - Helvegen](https://sellemain.com/listen/wardruna-helvegen)
-  - [Heilung - Anoana](https://sellemain.com/listen/heilung-anoana)
-- Classical / instrumental:
-  - [Philip Glass - Opening](https://sellemain.com/listen/philip-glass-opening)
-  - [Samuel Barber - Adagio for Strings](https://sellemain.com/listen/samuel-barber-adagio-for-strings)
-  - [Tchaikovsky - Serenade for Strings, Elegie](https://sellemain.com/listen/pyotr-ilyich-tchaikovsky-serenade-for-strings-elegie)
-  - [Arvo Part - Spiegel im Spiegel](https://sellemain.com/listen/arvo-part-spiegel-im-spiegel)
-
-Synchronized examples for the same Nightwish / Henk Poort performance:
-
-- [Read-along SYNC](https://sellemain.com/listen/nightwish-the-phantom-of-the-opera-ft-henk-poort-live-sync) follows the reading alongside the performance.
-- [Sound SYNC](https://sellemain.com/listen/nightwish-the-phantom-of-the-opera-ft-henk-poort-live-sound-sync) follows the sound-focused reading alongside that performance.
-
-Browse more published listening experiences: <https://sellemain.com/listen>.
 
 ## Reading the data correctly
 
@@ -218,14 +191,7 @@ Suggested instruction for another model:
 
 ## Dependency health
 
-```bash
-galdr doctor
-galdr update-deps
-```
-
-`galdr doctor` checks the active Python environment, yt-dlp, ffmpeg, JavaScript runtimes, and impersonation support. `galdr update-deps` upgrades `yt-dlp[default,curl-cffi]` in that environment.
-
-If captions fail but audio succeeds, analysis can still continue. If audio fails during `fetch --analyze`, galdr exits with an error because music is required for structural analysis.
+`galdr doctor` reports the active Python environment and local ffmpeg/ffprobe availability. Galdr 0.8.0 accepts local files only; it does not download media or update downloader dependencies.
 
 ## More docs
 

@@ -26,7 +26,12 @@ def artifact_state(slug: str, analysis_dir: str | Path) -> dict[str, Any]:
     context_path = root / "context.json"
     perception = _load_json(perception_path)
     stream_payload = _load_json(stream_path)
-    context = _load_json(context_path) or {}
+    context = _load_json(context_path)
+    if not isinstance(context, dict):
+        context = {}
+    completion = _load_json(root / "galdr-complete.json")
+    if not isinstance(completion, dict):
+        completion = {}
 
     stale_reasons: list[str] = []
     if should_reprocess(perception, SCHEMA_VERSION):
@@ -40,8 +45,7 @@ def artifact_state(slug: str, analysis_dir: str | Path) -> dict[str, Any]:
         stale_reasons.append("stream missing")
 
     dl = context.get("download") if isinstance(context.get("download"), dict) else {}
-    audio_file = context.get("audio_file") or dl.get("audio_file")
-    youtube_url = context.get("youtube_url") or (context.get("source") or {}).get("url")
+    audio_file = completion.get("audio_file") or context.get("audio_file") or dl.get("audio_file")
 
     return {
         "slug": slug,
@@ -50,7 +54,6 @@ def artifact_state(slug: str, analysis_dir: str | Path) -> dict[str, Any]:
         "stale_reasons": stale_reasons,
         "audio_file": audio_file,
         "audio_exists": bool(audio_file and Path(audio_file).exists()),
-        "youtube_url": youtube_url,
         "context_path": str(context_path),
     }
 
@@ -60,14 +63,12 @@ def regenerate_if_stale(
     analysis_dir: str | Path = "analysis",
     *,
     hop_sec: float | None = None,
-    allow_download: bool = True,
 ) -> dict[str, Any]:
-    """Reprocess stale artifacts when local audio or source URL can recover them.
+    """Reprocess stale artifacts when local audio can recover them.
 
     Policy:
     - current schema: use it
     - stale + local audio: rerun ``galdr listen``
-    - stale + source URL: caller may fetch/download first (left explicit for CLI)
     - unrecoverable: mark as ``legacy_derived`` and leave legacy adapter as parachute
     """
     state = artifact_state(slug, analysis_dir)
@@ -93,13 +94,6 @@ def regenerate_if_stale(
         subprocess.run(cmd, check=True)
         state = artifact_state(slug, analysis_dir)
         state["action"] = "reprocessed_local_audio"
-        return state
-
-    if allow_download and state.get("youtube_url"):
-        state["action"] = "download_required"
-        state["note"] = (
-            "source URL available; run galdr fetch --analyze to redownload and reprocess"
-        )
         return state
 
     state["action"] = "legacy_derived"

@@ -8,17 +8,12 @@ Quick start (Python API):
     # Analyze audio — writes JSON to analysis/helvegen/
     analysis = listen("helvegen.mp3")
 
-    # Build prompt (default: full context, no template)
+    # Build prompt (default: audio-only evidence, no template)
     prompt = analysis.to_prompt()
 
-    # Or with mode + template
-    prompt = assemble(analysis, mode="blind", template="arc")
-
-Modes:
-    full     Everything available — background, lyrics, frames (default)
-    lyrics   galdr + lyrics. Words, no story.
-    context  galdr + background. Story, no words.
-    blind    galdr data only. No prior knowledge. Purest experience.
+    # Or with a template and explicit caller-supplied context
+    prompt = assemble(analysis, template="arc")
+    prompt_with_notes = assemble(analysis, template="arc", context_file="notes.json")
 
 Templates:
     none     Data block only (default)
@@ -41,16 +36,12 @@ from .melody import analyze_melody
 from .overtone import analyze_overtones
 from .catalog import CatalogState
 
-# ─── Visual frame extraction ──────────────────────────────────────────────────
-from .frames import extract_visual_moments, select_events
-
 # ─── Prompt assembly (Python API) ─────────────────────────────────────────────
 from .assemble import (
     assemble_prompt,  # takes analysis + context dicts directly
     assemble_prompt_from_disk,  # loads from disk by slug (CLI path)
     load_analysis,  # loads all JSON for a slug -> dict
     load_context,  # loads context.json for a slug -> dict
-    MODES,  # mode definitions dict
 )
 from .api import (
     Analysis,
@@ -78,13 +69,9 @@ __all__ = [
     "analyze_melody",
     "analyze_overtones",
     "CatalogState",
-    # Frame extraction
-    "extract_visual_moments",
-    "select_events",
     # Prompt assembly
     "assemble_prompt",
     "assemble_prompt_from_disk",
     "load_analysis",
     "load_context",
-    "MODES",
 ]

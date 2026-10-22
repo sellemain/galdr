@@ -20,7 +20,7 @@ def main() -> None:
 
     audio = Path(sys.argv[1])
     analysis = listen(audio, analysis_dir="analysis")
-    prompt = analysis.to_prompt(template="arc", mode="full")
+    prompt = analysis.to_prompt(template="arc")
 
     print(f"Analyzed: {analysis.slug}")
     print(f"Files: {analysis.path}")

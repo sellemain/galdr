@@ -233,7 +233,7 @@ Multiple detected gaps with progressively deeper relative depth and returning be
 **What it is:** The average shape of the extracted pitch contour: whether it rises, falls, or holds over time. The contour does not identify a singer or lead source.
 
 Heavily holding (>60%) with higher pitch-extraction probability can suggest a repeated or narrow-range extracted contour; whether repetition is an expressive strategy requires listening.
-A descending extracted contour alongside lyrics that sound resigned may support an emotional reading, but does not confirm it.
+A descending extracted contour alongside a subdued vocal delivery may support an emotional reading, but does not confirm it.
 An ascending contour near a heard climax can support a familiar arc; a descending contour there might create tension through contradiction. Confirm the musical moment, source, and emotion by ear.
 
 ---

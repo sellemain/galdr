@@ -89,70 +89,7 @@ def _make_perception(n_events: int = 0) -> dict:
     }
 
 
-@pytest.mark.parametrize(
-    "target,n_events,duration",
-    [
-        (12, 0, 300.0),  # all coverage
-        (12, 5, 300.0),  # mixed anchor + coverage
-        (8, 0, 120.0),  # fewer frames
-        (20, 10, 600.0),  # more frames
-        (5, 0, 60.0),  # short track
-        (1, 0, 30.0),  # single frame
-    ],
-)
-def test_select_frames_returns_exactly_target(target, n_events, duration):
-    """select_frames() must return exactly `target` frames when possible."""
-    from galdr.frames import select_frames
-
-    perception = _make_perception(n_events)
-    frames = select_frames(perception, duration=duration, target=target)
-    assert len(frames) == target, (
-        f"Expected {target} frames, got {len(frames)} (n_events={n_events}, duration={duration})"
-    )
-
-
 # ─── 3. Frame bounds: select_frames() raises ValueError for bad args ──────────
-
-
-def test_select_frames_raises_for_zero_target():
-    """select_frames() must raise ValueError when target=0."""
-    from galdr.frames import select_frames
-
-    with pytest.raises(ValueError, match="target"):
-        select_frames(_make_perception(), duration=300.0, target=0)
-
-
-def test_select_frames_raises_for_negative_target():
-    """select_frames() must raise ValueError when target < 0."""
-    from galdr.frames import select_frames
-
-    with pytest.raises(ValueError, match="target"):
-        select_frames(_make_perception(), duration=300.0, target=-1)
-
-
-def test_select_frames_raises_for_anchor_ratio_too_high():
-    """select_frames() must raise ValueError when anchor_ratio > 1."""
-    from galdr.frames import select_frames
-
-    with pytest.raises(ValueError, match="anchor_ratio"):
-        select_frames(_make_perception(), duration=300.0, target=12, anchor_ratio=1.5)
-
-
-def test_select_frames_raises_for_anchor_ratio_negative():
-    """select_frames() must raise ValueError when anchor_ratio < 0."""
-    from galdr.frames import select_frames
-
-    with pytest.raises(ValueError, match="anchor_ratio"):
-        select_frames(_make_perception(), duration=300.0, target=12, anchor_ratio=-0.1)
-
-
-def test_select_frames_accepts_boundary_anchor_ratios():
-    """anchor_ratio=0.0 and anchor_ratio=1.0 are valid."""
-    from galdr.frames import select_frames
-
-    for ratio in (0.0, 1.0):
-        frames = select_frames(_make_perception(), duration=300.0, target=6, anchor_ratio=ratio)
-        assert len(frames) == 6
 
 
 # ─── 4. Version: galdr.__version__ is a non-empty string ─────────────────────
@@ -692,138 +629,11 @@ def test_cli_null_audio_only_perceive_skips_outputs(tmp_path):
     assert not out_dir.exists() or not any(out_dir.iterdir())
 
 
-def test_fetch_analyze_passes_hop_sec_to_listen(monkeypatch, tmp_path):
-    """fetch --analyze should build complete listen args, including hop_sec."""
-    from argparse import Namespace
-    from galdr import cli
-
-    audio_dir = tmp_path / "audio"
-    analysis_dir = tmp_path / "analysis"
-
-    def fake_fetch_track(**kwargs):
-        audio_dir.mkdir()
-        (audio_dir / f"{kwargs['slug']}.mp3").write_bytes(b"fake mp3")
-
-    captured = {}
-
-    def fake_cmd_listen(listen_args):
-        captured["audio"] = listen_args.audio
-        captured["name"] = listen_args.name
-        captured["analysis_dir"] = listen_args.analysis_dir
-        captured["hop_sec"] = listen_args.hop_sec
-        captured["no_catalog"] = listen_args.no_catalog
-
-    monkeypatch.setattr(cli, "cmd_listen", fake_cmd_listen)
-
-    args = Namespace(
-        url="https://www.youtube.com/watch?v=X7drilHsM6c",
-        name="fetch-hop",
-        artist="Example Artist",
-        title="Example Track",
-        audio_dir=str(audio_dir),
-        analysis_dir=str(analysis_dir),
-        analyze=True,
-        no_download=False,
-        no_wikipedia=True,
-        no_lyrics=True,
-        wiki_artist=None,
-        wiki_song=None,
-        censor=False,
-        hop_sec=0.25,
-    )
-
-    monkeypatch.setattr("galdr.fetch.fetch_track", fake_fetch_track)
-    cli.cmd_fetch(args)
-
-    assert captured == {
-        "audio": str(audio_dir / "fetch-hop.mp3"),
-        "name": "fetch-hop",
-        "analysis_dir": str(analysis_dir),
-        "hop_sec": 0.25,
-        "no_catalog": False,
-    }
-
-
-def test_fetch_forwards_browser_cookie_profile(monkeypatch, tmp_path):
-    """The CLI opt-in should reach the fetch pipeline without implicit fallback."""
-    from argparse import Namespace
-    from galdr import cli
-
-    captured = {}
-
-    def fake_fetch_track(**kwargs):
-        captured.update(kwargs)
-
-    monkeypatch.setattr("galdr.fetch.fetch_track", fake_fetch_track)
-
-    cli.cmd_fetch(
-        Namespace(
-            url="https://www.youtube.com/watch?v=X7drilHsM6c",
-            name="browser-auth",
-            artist="Example Artist",
-            title="Example Track",
-            audio_dir=str(tmp_path / "audio"),
-            analysis_dir=str(tmp_path / "analysis"),
-            analyze=False,
-            no_download=False,
-            no_wikipedia=True,
-            no_lyrics=True,
-            wiki_artist=None,
-            wiki_song=None,
-            censor=False,
-            cookies_from_browser="chrome:Profile 1",
-            hop_sec=0.5,
-        )
-    )
-
-    assert captured["cookies_from_browser"] == "chrome:Profile 1"
-
-
-def test_fetch_analyze_errors_when_audio_download_missing(monkeypatch, tmp_path, capsys):
-    """fetch --analyze must fail when music is unavailable; context alone is not galdr."""
-    from argparse import Namespace
-    from galdr import cli
-
-    def fake_fetch_track(**kwargs):
-        kwargs["audio_dir"].mkdir(parents=True, exist_ok=True)
-        kwargs["analysis_dir"].mkdir(parents=True, exist_ok=True)
-        (kwargs["analysis_dir"] / kwargs["slug"]).mkdir(parents=True, exist_ok=True)
-        (kwargs["analysis_dir"] / kwargs["slug"] / "context.json").write_text("{}")
-
-    monkeypatch.setattr("galdr.fetch.fetch_track", fake_fetch_track)
-    monkeypatch.setattr(
-        cli, "cmd_listen", lambda _args: pytest.fail("cmd_listen should not run without audio")
-    )
-
-    args = Namespace(
-        url="https://www.youtube.com/watch?v=X7drilHsM6c",
-        name="fetch-no-audio",
-        artist="Example Artist",
-        title="Example Track",
-        audio_dir=str(tmp_path / "audio"),
-        analysis_dir=str(tmp_path / "analysis"),
-        analyze=True,
-        no_download=False,
-        no_wikipedia=True,
-        no_lyrics=True,
-        wiki_artist=None,
-        wiki_song=None,
-        censor=False,
-        hop_sec=0.5,
-    )
-
-    with pytest.raises(SystemExit) as excinfo:
-        cli.cmd_fetch(args)
-
-    assert excinfo.value.code == 1
-    assert "cannot run galdr analysis" in capsys.readouterr().err
-
-
 def test_assemble_unknown_slug_raises(tmp_path):
     """assemble_prompt_from_disk should not fabricate zero metrics for missing slugs."""
     from galdr.assemble import assemble_prompt_from_disk
 
-    with pytest.raises(ValueError, match="No analysis or context found"):
+    with pytest.raises(ValueError, match="No analysis found"):
         assemble_prompt_from_disk("missing-slug", tmp_path)
 
 
@@ -837,28 +647,18 @@ def test_inner_ear_template_does_not_require_analysis(tmp_path):
     assert "galdr.inner_ear_packet.v0" in prompt
 
 
-def test_assemble_context_only_reports_missing_structural_analysis(tmp_path):
-    """Context-only tracks should not emit fabricated zero-valued metrics."""
+def test_assemble_context_only_is_rejected(tmp_path):
+    """Supplied context cannot stand in for audio analysis."""
     from galdr.assemble import assemble_prompt_from_disk
 
     slug = "context-only"
     track_dir = tmp_path / slug
     track_dir.mkdir()
-    (track_dir / "context.json").write_text(
-        json.dumps(
-            {
-                "slug": slug,
-                "artist": "Example Artist",
-                "title": "Example Track",
-            }
-        )
-    )
+    context_file = track_dir / "context.json"
+    context_file.write_text(json.dumps({"artist": "Example Artist"}))
 
-    prompt = assemble_prompt_from_disk(slug, tmp_path)
-
-    assert "No structural analysis files found" in prompt
-    assert "Duration: 0:00" not in prompt
-    assert "Tempo: 0.0 BPM" not in prompt
+    with pytest.raises(ValueError, match="No analysis found"):
+        assemble_prompt_from_disk(slug, tmp_path, context_file=context_file)
 
 
 def test_assemble_partial_report_without_duration_reports_missing_structural_analysis(tmp_path):
@@ -877,158 +677,6 @@ def test_assemble_partial_report_without_duration_reports_missing_structural_ana
     assert "Tempo: 0.0 BPM" not in prompt
 
 
-def test_frames_download_rejects_non_youtube_url(tmp_path):
-    """frames video download should reuse the strict YouTube URL allowlist."""
-    from galdr.frames import download_video
-
-    with pytest.raises(ValueError, match="Invalid YouTube URL"):
-        download_video("https://example.com/video.mp4", tmp_path, "safe-slug")
-
-
-def test_yt_dlp_base_cmd_uses_current_python_environment():
-    """yt-dlp should run from galdr's Python env, not a PATH binary."""
-    from galdr.fetch import _yt_dlp_base_cmd
-
-    cmd = _yt_dlp_base_cmd()
-    assert cmd[:3] == [sys.executable, "-m", "yt_dlp"]
-
-
-def test_download_youtube_caption_failure_keeps_audio(monkeypatch, tmp_path):
-    """Subtitle failures should not make an otherwise-good audio download fail."""
-    from galdr import fetch as fetch_mod
-
-    slug = "caption-fail"
-    calls = []
-
-    def fake_run(cmd, capture_output, text, timeout):
-        calls.append(cmd)
-        if "--skip-download" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, "", "HTTP Error 429: Too Many Requests")
-
-        (tmp_path / f"{slug}.mp3").write_bytes(b"fake mp3")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(fetch_mod.subprocess, "run", fake_run)
-
-    result = fetch_mod.download_youtube(
-        "https://www.youtube.com/watch?v=X7drilHsM6c",
-        tmp_path,
-        slug,
-    )
-
-    assert len(calls) == 3
-    assert "--write-auto-sub" not in calls[0]
-    assert "--skip-download" in calls[1]
-    assert "--write-subs" in calls[1]
-    assert "--sub-langs" in calls[1]
-    assert "all,-live_chat" in calls[1]
-    assert "--skip-download" in calls[2]
-    assert "--write-auto-subs" in calls[2]
-    assert "--sub-langs" in calls[2]
-    assert "en.*,en" in calls[2]
-    assert result["download_ok"] is True
-    assert result["audio_file"] == str(tmp_path / f"{slug}.mp3")
-    assert result["captions_file"] is None
-    assert "429" in result["captions_stderr"]
-
-
-def test_download_youtube_passes_browser_cookies_to_all_yt_dlp_calls(monkeypatch, tmp_path):
-    """Opt-in browser authentication should cover audio and caption requests."""
-    from galdr import fetch as fetch_mod
-
-    slug = "browser-cookies"
-    calls = []
-
-    def fake_run(cmd, capture_output, text, timeout):
-        calls.append(cmd)
-        if "--skip-download" not in cmd:
-            (tmp_path / f"{slug}.mp3").write_bytes(b"fake mp3")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(fetch_mod.subprocess, "run", fake_run)
-
-    result = fetch_mod.download_youtube(
-        "https://www.youtube.com/watch?v=X7drilHsM6c",
-        tmp_path,
-        slug,
-        cookies_from_browser="chrome:Profile 1",
-    )
-
-    assert result["download_ok"] is True
-    assert len(calls) == 3
-    for call in calls:
-        index = call.index("--cookies-from-browser")
-        assert call[index + 1] == "chrome:Profile 1"
-
-
-def test_download_youtube_prefers_original_language_manual_caption(tmp_path):
-    """When manual English and original-language captions both land, use original."""
-    from galdr.fetch import _preferred_caption_file
-
-    slug = "caption-choice"
-    english = tmp_path / f"{slug}.en.vtt"
-    korean = tmp_path / f"{slug}.ko.vtt"
-    english.write_text("WEBVTT\n")
-    korean.write_text("WEBVTT\n")
-
-    assert _preferred_caption_file([english, korean], slug) == korean
-
-
-def test_run_yt_dlp_retries_remote_ejs_for_challenge_failure(monkeypatch):
-    """YouTube JS challenge failures should retry once with remote EJS components."""
-    from galdr import fetch as fetch_mod
-
-    calls = []
-
-    def fake_run(cmd, capture_output, text, timeout):
-        calls.append(cmd)
-        if "--remote-components" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, '{"title": "ok"}', "")
-        return subprocess.CompletedProcess(
-            cmd,
-            1,
-            "",
-            "WARNING: [youtube] [jsc] Remote components challenge solver script skipped. "
-            "n challenge solving failed: Some formats may be missing.",
-        )
-
-    monkeypatch.setattr(fetch_mod.subprocess, "run", fake_run)
-
-    result = fetch_mod._run_yt_dlp(
-        ["--dump-json", "--no-playlist", "https://www.youtube.com/watch?v=X7drilHsM6c"],
-        timeout=60,
-    )
-
-    assert result.returncode == 0
-    assert len(calls) == 2
-    assert "--remote-components" not in calls[0]
-    assert calls[1][calls[1].index("--remote-components") + 1] == "ejs:github"
-
-
-def test_update_deps_installs_yt_dlp_reliability_extras(monkeypatch):
-    """update-deps should upgrade the same yt-dlp extras galdr depends on."""
-    from galdr import cli
-
-    calls = []
-
-    def fake_run(cmd, capture_output=False, text=False, timeout=None):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-
-    cli.cmd_update_deps()
-
-    assert [
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "--upgrade",
-        "yt-dlp[default,curl-cffi]",
-    ] in calls
-
-
 def test_cli_doctor_subprocess():
     """galdr doctor should print local diagnostics and exit cleanly."""
     result = subprocess.run(
@@ -1041,8 +689,8 @@ def test_cli_doctor_subprocess():
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "galdr doctor" in result.stdout
-    assert "yt-dlp" in result.stdout
-    assert "Impersonation targets" in result.stdout
+    assert "ffmpeg:" in result.stdout
+    assert "ffprobe:" in result.stdout
 
 
 # ─── 10. compute_track_features and compute_perception are importable ─────────
@@ -1090,33 +738,6 @@ def test_compute_perception_callable_with_synthetic_audio():
     assert isinstance(result["stream"], list)
     assert "summary" in result
     assert "pattern_break_counts" in result["summary"]
-
-
-def test_assemble_uses_sibling_audio_vtt_when_context_lacks_lyrics(tmp_path):
-    from galdr.assemble import assemble_prompt_from_disk
-
-    slug = "caption-fallback-track"
-    analysis_dir = tmp_path / "analysis"
-    slug_dir = analysis_dir / slug
-    audio_dir = tmp_path / "audio"
-    slug_dir.mkdir(parents=True)
-    audio_dir.mkdir()
-
-    (slug_dir / f"{slug}_report.json").write_text(
-        '{"duration_seconds": 12.0, "detected_pulse_bpm": 80.0, "felt_pulse_bpm": 80.0}'
-    )
-    (slug_dir / "context.json").write_text('{"artist": "A", "title": "T"}')
-    (audio_dir / f"{slug}.en.vtt").write_text(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst caption words here now\n\n"
-        "00:00:03.000 --> 00:00:05.000\nmore caption words arrive here\n",
-        encoding="utf-8",
-    )
-
-    result = assemble_prompt_from_disk(slug, analysis_dir, mode="lyrics", template="none")
-
-    assert "## Lyrics" in result
-    assert "Source: local VTT captions" in result
-    assert "first caption words" in result
 
 
 def test_load_analysis_unwraps_versioned_stream_payload(tmp_path):
@@ -1235,135 +856,3 @@ def test_cache_reprocess_uses_current_python(monkeypatch, tmp_path):
     assert captured["check"] is True
     assert state["action"] == "reprocessed_local_audio"
     assert state["current"] is True
-
-
-@pytest.mark.slow
-def test_fetch_analyze_and_relisten_preserve_context_for_full_assembly(tmp_path, monkeypatch):
-    """Exercise the documented fetch → real listen → full assembly path offline."""
-    from argparse import Namespace
-
-    import soundfile as sf
-
-    from galdr import cli, fetch
-    from galdr.assemble import assemble_prompt_from_disk
-
-    monkeypatch.setenv("GALDR_CATALOG_DIR", str(tmp_path / "catalog"))
-    slug = "context-regression"
-    audio_dir = tmp_path / "audio"
-    analysis_dir = tmp_path / "analysis"
-    audio_dir.mkdir()
-    waveform, sr = _make_short_audio(duration_sec=4.0)
-    wav_path = tmp_path / "generated.wav"
-    mp3_path = audio_dir / f"{slug}.mp3"
-    sf.write(wav_path, waveform, sr)
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-i", str(wav_path), str(mp3_path)],
-        check=True,
-        capture_output=True,
-    )
-
-    def fake_download(_url, _audio_dir, _slug, cookies_from_browser=None):
-        assert _audio_dir == audio_dir and _slug == slug
-        return {
-            "audio_file": str(mp3_path),
-            "captions_file": None,
-            "downloaded_at": "2026-01-01T00:00:00Z",
-            "audio_sha256": "generated-test-audio",
-        }
-
-    monkeypatch.setattr(fetch, "download_youtube", fake_download)
-    monkeypatch.setattr(
-        fetch,
-        "fetch_provider_timed_lyrics",
-        lambda _video_id: {"found": False, "reason": "not available"},
-    )
-    monkeypatch.setattr(
-        fetch,
-        "fetch_genius_lyrics",
-        lambda artist, title: {
-            "found": True,
-            "url": "https://example.invalid/lyrics",
-            "lines": ["Copper lantern lyric"],
-            "confidence": "high",
-            "match_score": 1.0,
-            "match_reasons": [],
-            "use_in_prompt": True,
-            "candidate_title": title,
-            "candidate_artist": artist,
-        },
-    )
-    monkeypatch.setattr(
-        fetch,
-        "fetch_wikipedia_context",
-        lambda name, **_kwargs: {
-            "found": True,
-            "title": name,
-            "extract": "Amber archive background",
-            "extract_chars": 24,
-            "url": "https://example.invalid/background",
-            "confidence": "high",
-            "use_in_prompt": True,
-        },
-    )
-
-    cli.cmd_fetch(
-        Namespace(
-            url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            name=slug,
-            artist="Example Artist",
-            title="Example Title",
-            audio_dir=str(audio_dir),
-            analysis_dir=str(analysis_dir),
-            analyze=True,
-            no_download=False,
-            no_wikipedia=False,
-            no_lyrics=False,
-            wiki_artist=None,
-            wiki_song=None,
-            censor=False,
-            hop_sec=0.5,
-            cookies_from_browser=None,
-        )
-    )
-
-    catalog = json.loads((tmp_path / "catalog" / "catalog_state.json").read_text())
-    assert slug in catalog["tracks"]
-    track_dir = analysis_dir / slug
-    context_path = track_dir / "context.json"
-    assert context_path.is_file()
-    context = json.loads(context_path.read_bytes())
-    assert context["source"]["audio_sha256"] == "generated-test-audio"
-    assert context["lyrics"]["full_text"] == "Copper lantern lyric"
-    assert context["artist_context"]["extract"] == "Amber archive background"
-    assert (track_dir / "galdr-complete.json").is_file()
-    prompt = assemble_prompt_from_disk(slug, analysis_dir, mode="full", template="none")
-    assert "Copper lantern lyric" in prompt
-    assert "Amber archive background" in prompt
-
-    context["frame_descriptions"] = [
-        {"time": 1.0, "kind": "coverage", "description": "Silver window frame"}
-    ]
-    context_path.write_text(json.dumps(context, ensure_ascii=False), encoding="utf-8")
-    previous_bytes = context_path.read_bytes()
-    (track_dir / "obsolete_generated.json").write_text("stale")
-    cli.cmd_listen(
-        Namespace(
-            audio=str(mp3_path),
-            name=slug,
-            analysis_dir=str(analysis_dir),
-            skip=None,
-            only="report",
-            no_catalog=True,
-            catalog_dir=None,
-            hop_sec=0.5,
-        )
-    )
-    assert context_path.read_bytes() == previous_bytes
-    assert not (track_dir / "obsolete_generated.json").exists()
-    assert (track_dir / f"{slug}_report.json").is_file()
-    assert not (track_dir / f"{slug}_perception.json").exists()
-    assert json.loads((track_dir / "galdr-complete.json").read_text())["modules"] == ["report"]
-    prompt = assemble_prompt_from_disk(slug, analysis_dir, mode="full", template="none")
-    assert "Copper lantern lyric" in prompt
-    assert "Amber archive background" in prompt
-    assert "Silver window frame" in prompt

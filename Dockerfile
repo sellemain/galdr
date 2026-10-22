@@ -28,13 +28,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HOME=/tmp/galdr-home \
     XDG_CACHE_HOME=/cache \
-    GALDR_AUDIO_DIR=/work/audio \
     GALDR_ANALYSIS_DIR=/work/analysis \
     GALDR_CATALOG_DIR=/work/.galdr
 
 RUN apt-get update \
     && apt-get upgrade --yes \
-    && apt-get install --yes --no-install-recommends ca-certificates ffmpeg libsndfile1 nodejs \
+    && apt-get install --yes --no-install-recommends ca-certificates ffmpeg libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local /usr/local

@@ -18,7 +18,7 @@ from galdr import listen
 analysis = listen("song.mp3")
 print(analysis.report)
 
-prompt = analysis.to_prompt(template="arc", mode="full")
+prompt = analysis.to_prompt(template="arc")
 ```
 
 `listen()` writes the same analysis files as `galdr listen` and returns an
@@ -27,14 +27,13 @@ prompt = analysis.to_prompt(template="arc", mode="full")
 To use the ARC prompt-family lenses:
 
 ```python
-prompt = analysis.to_prompt(template="arc-family", lens="default", mode="full")
-prompt = analysis.to_prompt(template="arc-family", lens="dance", mode="blind")
+prompt = analysis.to_prompt(template="arc-family", lens="default")
+prompt = analysis.to_prompt(template="arc-family", lens="dance")
 
 # Sound-only alignment can receive timestamp geometry without lyric text.
 prompt = analysis.to_prompt(
     template="arc-family",
     lens="sound-sync",
-    mode="blind",
     vocal_timing_packet={
         "schema": "galdr.vocal_timing.v1",
         "durationSec": 180.0,
@@ -56,7 +55,7 @@ analysis = Analysis.from_dir("analysis/helvegen")
 
 print(analysis.report)
 print(analysis.events)
-print(analysis.to_prompt(mode="blind"))
+print(analysis.to_prompt())
 ```
 
 ## DataFrames
@@ -93,14 +92,18 @@ prompt = assemble("helvegen", analysis_dir="analysis", lens="ritual")
 For advanced callers that already have dicts:
 
 ```python
-prompt = assemble(analysis_dict, context=context_dict, mode="blind")
+prompt = assemble(analysis_dict, context=context_dict)
 ```
 
-`context_dict` may include structured song-specific evidence for Meaning and
-other full-context prompts:
+Context is never discovered implicitly. Pass a dict, or use `context_file="notes.json"`
+with an `Analysis` or slug for a repeatable JSON sidecar. The supplied block is
+labeled separately from Galdr measurements. `context_dict` may contain metadata,
+custom data, and structured song-specific evidence:
 
 ```python
 context_dict = {
+    "metadata": {"catalog_id": "example-42"},
+    "data": {"review_note": "Compare the second entrance."},
     "song_context": {
         "summary": "Known context directly tied to this track.",
         "claims": [
@@ -111,20 +114,16 @@ context_dict = {
                 "confidence": "high",
             }
         ],
-        "lyric_references": [
-            {
-                "reference": "the named character",
-                "meaning": "who or what it refers to, if sourced",
-                "source_url": "https://example.test/annotation",
-            }
-        ],
         "source_notes": ["This is a later interview; treat as retrospective."],
     }
 }
 ```
 
-Keep durable lyric/style policy in the prompt templates. `song_context` is for
-evidence, provenance, and source-specific caveats, not per-track safety rules.
+`song_context` is for sourced background, provenance, and source-specific caveats.
+For a one-off reading, an agent can combine the Galdr output with user context
+interactively instead of making a sidecar. Custom prompt instructions can be
+provided with `template="path/to/prompt.md"`.
+Legacy lyric references are ignored by Galdr 0.8.0 prompt and packet assembly.
 
 ## Web app shape
 

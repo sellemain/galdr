@@ -117,7 +117,6 @@ def test_arc_family_templates_exist():
         "ARC-LENS-DANCE.md",
         "ARC-LENS-STRUCTURE.md",
         "ARC-LENS-MEANING.md",
-        "ARC-LENS-LYRICS-STUDY.md",
         "ARC-LENS-CLASSICAL.md",
         "ARC-LENS-RITUAL.md",
     ]:
@@ -138,20 +137,3 @@ def test_only_one_skill_markdown_in_repo():
 
     skill_files = [p.as_posix() for p in Path(".").glob("**/SKILL.md") if ".git" not in p.parts]
     assert skill_files == ["galdr-skill/galdr/SKILL.md"]
-
-
-def test_yt_dlp_dependency_includes_reliability_extras():
-    """Fetch reliability depends on yt-dlp's default and curl-cffi extras."""
-    from pathlib import Path
-
-    pyproject = Path("pyproject.toml").read_text()
-    assert '"yt-dlp[default,curl-cffi]>=2026.7.4"' in pyproject
-    assert '"ytmusicapi>=1.12.1"' in pyproject
-
-
-def test_yt_dlp_reliability_extras_importable():
-    """The synced environment should include yt-dlp's EJS and impersonation helpers."""
-    import importlib.util
-
-    assert importlib.util.find_spec("curl_cffi") is not None
-    assert importlib.util.find_spec("yt_dlp_ejs") is not None

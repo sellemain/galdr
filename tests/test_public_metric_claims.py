@@ -166,7 +166,6 @@ def test_three_metric_glossary_and_full_prompt_do_not_overclaim_sources_or_inten
             "perception": {"summary": {"mean_pattern": 0.9}},
             "melody": {"mean_foreground_line": 0.4},
         },
-        mode="blind",
         template="none",
     )
     assert "### Metric glossary" in prompt

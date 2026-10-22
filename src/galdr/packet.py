@@ -103,7 +103,9 @@ def _source_ref_for_item(item: dict[str, Any], fallback: str) -> str:
     return str(item.get("source_url") or item.get("url") or fallback)
 
 
-def _build_subject(slug: str, context: dict[str, Any], analysis: dict[str, Any]) -> dict[str, Any]:
+def _build_subject(
+    slug: str, context: dict[str, Any], analysis: dict[str, Any], audio_file: str | None = None
+) -> dict[str, Any]:
     report = analysis.get("report") or {}
     title = context.get("title") or report.get("title")
     artist = context.get("artist") or report.get("artist")
@@ -117,10 +119,12 @@ def _build_subject(slug: str, context: dict[str, Any], analysis: dict[str, Any])
     if artist:
         subject["artist"] = artist
     source_refs = []
-    url = context.get("youtube_url") or context.get("source_url")
+    url = context.get("source_url")
     if url:
-        source_refs.append({"kind": "youtube", "url": url})
-    audio_file = context.get("audio_file") or (context.get("download") or {}).get("audio_file")
+        source_refs.append({"kind": "source_url", "url": url})
+    audio_file = (
+        audio_file or context.get("audio_file") or (context.get("download") or {}).get("audio_file")
+    )
     if audio_file:
         source_refs.append({"kind": "local_audio", "path": audio_file})
     if source_refs:
@@ -129,7 +133,11 @@ def _build_subject(slug: str, context: dict[str, Any], analysis: dict[str, Any])
 
 
 def _build_artifacts(
-    slug: str, analysis_dir: Path, analysis: dict[str, Any], context: dict[str, Any]
+    slug: str,
+    analysis_dir: Path,
+    analysis: dict[str, Any],
+    context: dict[str, Any],
+    audio_file: str | None = None,
 ) -> list[dict[str, Any]]:
     track_dir = analysis_dir / slug
     artifacts: list[dict[str, Any]] = []
@@ -160,13 +168,9 @@ def _build_artifacts(
             _artifact_entry(context_path, kind="context_json", role="context", payload=context)
         )
 
-    lyrics = context.get("lyrics") if isinstance(context.get("lyrics"), dict) else {}
-    captions_file = lyrics.get("captions_file") or (context.get("download") or {}).get(
-        "captions_file"
+    audio_file = (
+        audio_file or context.get("audio_file") or (context.get("download") or {}).get("audio_file")
     )
-    if captions_file:
-        artifacts.append(_artifact_entry(Path(captions_file), kind="text", role="captions"))
-    audio_file = context.get("audio_file") or (context.get("download") or {}).get("audio_file")
     if audio_file:
         artifacts.append(_artifact_entry(Path(audio_file), kind="audio", role="source_audio"))
     return artifacts
@@ -376,18 +380,8 @@ def _build_timeline(analysis: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _build_sources(context: dict[str, Any]) -> list[dict[str, Any]]:
     sources: list[dict[str, Any]] = []
-    if context.get("youtube_url") or context.get("source_url"):
-        sources.append(
-            _source("youtube", url=context.get("youtube_url") or context.get("source_url"))
-        )
-    download = context.get("download") if isinstance(context.get("download"), dict) else {}
-    if download:
-        sources.append(
-            {"kind": "download", **{k: v for k, v in download.items() if _is_present(v)}}
-        )
-    lyrics = context.get("lyrics") if isinstance(context.get("lyrics"), dict) else {}
-    if lyrics:
-        sources.append(_source("lyrics", url=lyrics.get("genius_url"), payload=lyrics))
+    if context.get("source_url"):
+        sources.append(_source("source_url", url=context["source_url"]))
     for key, kind in (("artist_context", "artist_context"), ("song_context", "track_context")):
         value = context.get(key)
         if isinstance(value, dict):
@@ -435,124 +429,11 @@ def _build_claims(context: dict[str, Any]) -> list[dict[str, Any]]:
                         "confidence": item.get("confidence", "unknown"),
                     }
                 )
-            for item in value.get("lyric_references") or []:
-                if not isinstance(item, dict):
-                    continue
-                reference = item.get("reference")
-                meaning = item.get("meaning")
-                if not reference and not meaning:
-                    continue
-                text = f"{reference}: {meaning}" if reference and meaning else reference or meaning
-                claims.append(
-                    {
-                        "kind": "song_context_lyric_reference",
-                        "subject": "lyrics",
-                        "text": text,
-                        "source_ref": _source_ref_for_item(item, key),
-                        "confidence": item.get("confidence", "unknown"),
-                    }
-                )
-    lyrics = context.get("lyrics") if isinstance(context.get("lyrics"), dict) else {}
-    if lyrics:
-        claims.append(
-            {
-                "kind": "lyrics_availability",
-                "subject": "lyrics",
-                "text": "Lyrics or captions are available."
-                if _lyrics_text(lyrics)
-                else "Lyrics are missing or empty.",
-                "source_ref": "lyrics",
-                "confidence": lyrics.get("confidence", "unknown"),
-                "use_in_prompt": bool(_lyrics_text(lyrics)),
-            }
-        )
     return claims
-
-
-def _lyrics_text(lyrics: dict[str, Any]) -> str:
-    text = (lyrics.get("full_text") or lyrics.get("genius_text") or "").strip()
-    if text:
-        return text
-    timed_lines = lyrics.get("timed_lines") or []
-    return "\n".join(
-        str(line.get("text") or "").strip()
-        for line in timed_lines
-        if isinstance(line, dict) and str(line.get("text") or "").strip()
-    ).strip()
-
-
-def _lyrics_timing_surface(lyrics: dict[str, Any]) -> dict[str, Any]:
-    timed_lines = lyrics.get("timed_lines") or []
-    caption_lines = lyrics.get("caption_lines") or []
-    source = lyrics.get("source")
-    timing: dict[str, Any] = {
-        "kind": "none",
-        "confidence": "missing",
-        "line_count": 0,
-    }
-    if timed_lines:
-        timing = {
-            "kind": "provider_timed_lyrics",
-            "surface": "timed_lines",
-            "confidence": "provider",
-            "line_count": len(timed_lines),
-        }
-        timed_source = lyrics.get("timed_lyrics_source")
-        if isinstance(timed_source, dict):
-            if timed_source.get("provider_source"):
-                timing["provider_source"] = timed_source["provider_source"]
-            if timed_source.get("lyrics_browse_id"):
-                timing["provider_ref"] = timed_source["lyrics_browse_id"]
-        return timing
-    if caption_lines:
-        kind = "caption_timing"
-        confidence = "coarse"
-        if source == "youtube-auto-captions":
-            kind = "youtube_autocaption_timing"
-            confidence = "coarse_asr"
-        elif source == "local-vtt-captions":
-            kind = "local_caption_timing"
-        return {
-            "kind": kind,
-            "surface": "caption_lines",
-            "confidence": confidence,
-            "line_count": len(caption_lines),
-        }
-    return timing
 
 
 def _build_collections(context: dict[str, Any]) -> dict[str, Any]:
     collections: dict[str, Any] = {}
-    lyrics = context.get("lyrics") if isinstance(context.get("lyrics"), dict) else {}
-    if lyrics:
-        text = _lyrics_text(lyrics)
-        status = "missing"
-        if text:
-            confidence = str(lyrics.get("confidence", "")).lower()
-            status = (
-                "verified"
-                if confidence == "high" or lyrics.get("source") == "youtube-auto-captions"
-                else "weak"
-            )
-        collections["lyrics"] = {
-            "status": status,
-            "source_ref": "lyrics",
-            "timing": _lyrics_timing_surface(lyrics),
-            "items": [
-                {
-                    "kind": "text",
-                    "text": text,
-                    "line_count": len([line for line in text.splitlines() if line.strip()]),
-                }
-            ]
-            if text
-            else [],
-        }
-        if lyrics.get("timed_lines"):
-            collections["lyrics"]["timed_lines"] = lyrics["timed_lines"]
-        if lyrics.get("caption_lines"):
-            collections["lyrics"]["caption_lines"] = lyrics["caption_lines"]
-
     background_items = []
     for key, label in (("artist_context", "artist"), ("song_context", "track")):
         value = context.get(key)
@@ -601,25 +482,13 @@ def _build_warnings(analysis: dict[str, Any], context: dict[str, Any]) -> list[d
                 "message": "No perception stream available; timeline will be incomplete.",
             }
         )
-    lyrics = context.get("lyrics") if isinstance(context.get("lyrics"), dict) else None
-    if not lyrics or not _lyrics_text(lyrics):
-        warnings.append({"kind": "missing_data", "message": "No lyric or caption text available."})
-    elif lyrics.get("confidence") and lyrics.get("confidence") != "high":
-        warnings.append(
-            {
-                "kind": "low_confidence_source",
-                "message": "Lyrics are available but not high confidence.",
-                "source_ref": "lyrics",
-                "confidence": lyrics.get("confidence"),
-            }
-        )
     for key in ("artist_context", "song_context"):
         value = context.get(key)
         if isinstance(value, dict) and value.get("found") and value.get("use_in_prompt") is False:
             warnings.append(
                 {
                     "kind": "low_confidence_source",
-                    "message": f"{key} was fetched but marked unsafe for prompt use.",
+                    "message": f"{key} is marked unsafe for prompt use.",
                     "source_ref": key,
                     "confidence": value.get("confidence"),
                 }
@@ -628,7 +497,12 @@ def _build_warnings(analysis: dict[str, Any], context: dict[str, Any]) -> list[d
 
 
 def build_packet(
-    slug: str, analysis: dict[str, Any], context: dict[str, Any], *, analysis_dir: Path
+    slug: str,
+    analysis: dict[str, Any],
+    context: dict[str, Any],
+    *,
+    analysis_dir: Path,
+    audio_file: str | None = None,
 ) -> dict[str, Any]:
     """Build a generic evidence packet from loaded galdr analysis/context."""
     return {
@@ -637,8 +511,8 @@ def build_packet(
             "created_at": utc_now_iso(),
             "generator": "galdr.packet",
         },
-        "subject": _build_subject(slug, context, analysis),
-        "artifacts": _build_artifacts(slug, analysis_dir, analysis, context),
+        "subject": _build_subject(slug, context, analysis, audio_file),
+        "artifacts": _build_artifacts(slug, analysis_dir, analysis, context, audio_file),
         "observations": _build_observations(analysis),
         "timeline": _build_timeline(analysis),
         "sources": _build_sources(context),
@@ -654,4 +528,6 @@ def build_packet_from_disk(slug: str, analysis_dir: str | Path = "analysis") -> 
     analysis_root = Path(analysis_dir)
     analysis = load_analysis(slug, analysis_root)
     context = load_context(slug, analysis_root)
-    return build_packet(slug, analysis, context, analysis_dir=analysis_root)
+    completion = _load_json(analysis_root / slug / "galdr-complete.json") or {}
+    audio_file = completion.get("audio_file") if isinstance(completion, dict) else None
+    return build_packet(slug, analysis, context, analysis_dir=analysis_root, audio_file=audio_file)

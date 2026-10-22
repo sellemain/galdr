@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-10-21
+
+### Changed
+- Raise the minimum supported Python version to 3.11; Python 3.10 cannot use the fixed Pillow 13 dependency line.
+- Accept local audio files, including MP3, WAV, FLAC, OGG, M4A, and AIFF, as the sole media input. `galdr listen` and the Python `listen()` API remain the entry points; filename-derived CLI slugs now sanitize ordinary spaces and punctuation.
+- Assemble audio-derived evidence by default without a mode switch. An explicit `--context-file` JSON object or Python context dict may add caller-supplied metadata/background/data, labeled separately from Galdr measurements. Existing `context.json` is preserved as opaque user data across reanalysis but never included implicitly; lyric and video-frame fields are ignored by prompt and packet assembly.
+- Store the analyzed local audio path in `galdr-complete.json` so cache repair and evidence packets can identify the local source without platform metadata.
+- Update CLI, Python API defaults, prompt templates, documentation, Docker image, CI, and agent skill for the audio-only contract.
+
+### Removed
+- Platform-specific media acquisition, video-frame extraction, and caption/lyric providers, including the `fetch`, `frames`, and `update-deps` commands.
+- Lyrics modes, `lyrics-study` lens, and the `blind`/`full`/`context` assembly mode switch. Acoustic vocal evidence and optional text-free vocal timing remain.
+
 ## [0.7.2]
 
 This section describes the 0.7.2 source changes. Release pages and registries establish artifact availability; package, skill, and container publication may occur separately.
@@ -48,7 +61,7 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 ### Changed
 - Kept the Inner Ear prompt and packet contract provider-neutral while removing private batch/release assumptions from the public workflow.
 - Tightened lens-specific length, lyric-quotation, ending, vocabulary, and evidence-use guidance for more distinct public listening documents.
-- Raised the yt-dlp reliability dependency floor to `2026.7.4` for current YouTube extraction fixes.
+- Raised the platform downloader dependency floor to `2026.7.4` for extraction reliability.
 
 ### Fixed
 - Enforced the published Inner Ear packet shape during local validation instead of accepting incomplete hinge and provenance objects.
@@ -71,8 +84,8 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 - Demoted `galdr catalog` wording to local analysis-index / operator tooling, not a primary product loop.
 
 ### Fixed
-- Handled YouTube Music `cueRange` lyric payloads when extracting provider-timed lyrics.
-- Preferred manual English YouTube subtitles before translated auto-caption fallbacks.
+- Handled `cueRange` lyric payloads when extracting provider-timed lyrics.
+- Preferred manual English subtitles before translated auto-caption fallbacks.
 
 ## [0.6.0] - 2026-07-10
 
@@ -80,7 +93,7 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 - ARC prompt-family assembly with reusable lenses for `default`, `sound`, `dancefloor`, `structure`, `meaning`, `lyrics-study`, `classical`, and `ritual` readings.
 - Lens aliases such as `arc-sound`, `arc-dancefloor`, and `arc-meaning` for compact prompt assembly.
 - Section-arc events and packet integration so reset points, section motion, and terminal boundaries can be carried into agent-facing evidence.
-- YouTube Music timed lyric support through `ytmusicapi`, with provider timing kept separate from captions and unverified lyric text.
+- Added provider-timed lyric support, with provider timing kept separate from captions and unverified lyric text.
 - Classical/instrumental listening examples for Philip Glass, Samuel Barber, and Tchaikovsky.
 
 ### Changed
@@ -202,19 +215,19 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 ## [0.2.0] - 2026-04-29
 
 ### Added
-- `galdr doctor` reports local YouTube download diagnostics, including the active Python executable, yt-dlp, helper packages, ffmpeg/ffprobe, JavaScript runtimes, and impersonation targets.
+- `galdr doctor` reports local media-download diagnostics, including the active Python executable, downloader helpers, ffmpeg/ffprobe, JavaScript runtimes, and impersonation targets.
 
 ### Changed
 - Agent skill install examples now use the current PyPI package instead of a stale pinned version.
 - `src/galdr/SKILL.md` is now declared as package data for built distributions.
-- YouTube downloads now invoke yt-dlp through galdr's current Python environment instead of a PATH binary.
-- The yt-dlp dependency now installs the `default` and `curl-cffi` extras with a current stable version floor for better YouTube reliability.
-- yt-dlp calls now retry once with remote EJS components from GitHub when YouTube challenge solving fails.
-- `galdr update-deps` now upgrades `yt-dlp[default,curl-cffi]` in galdr's current Python environment and prints component versions after success.
+- Platform downloads now invoke the downloader through galdr's current Python environment instead of a PATH binary.
+- The platform downloader now installs its default and `curl-cffi` extras with a current stable version floor for better reliability.
+- Platform downloads now retry once with remote EJS components when challenge solving fails.
+- `galdr update-deps` now upgrades the platform downloader in galdr's current Python environment and prints component versions after success.
 
 ### Fixed
 - Null-signal detection now runs even when `galdr listen` skips the `report` module, preventing degenerate output from `--only perceive` and similar narrow runs.
-- YouTube caption/subtitle failures no longer abort successful audio downloads.
+- Caption/subtitle failures no longer abort successful audio downloads.
 
 ## [0.1.9] - 2026-04-28
 
@@ -224,7 +237,7 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 
 ### Fixed
 - `galdr listen` now stops after null-signal detection instead of running the remaining modules and writing degenerate analysis files.
-- `galdr frames --url` now reuses the strict YouTube URL allowlist and yt-dlp runtime setup from `fetch`.
+- `galdr frames --url` now reuses the strict source-URL allowlist and downloader runtime setup from `fetch`.
 - `galdr assemble` now errors on completely unknown slugs and reports missing structural analysis instead of emitting zero-valued metrics for context-only tracks.
 
 ## [0.1.8] - 2026-04-23
@@ -245,13 +258,13 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 
 ### Changed
 - CI now installs and runs through `uv` with locked dependencies to match the documented repo workflow
-- `galdr update-deps` now upgrades `yt-dlp` in the current Python environment instead of using a user-level fallback that could drift from the repo env
+- `galdr update-deps` now upgrades the platform downloader in the current Python environment instead of using a user-level fallback that could drift from the repo env
 - README example links now point to two public listening docs instead of one
 
 ## [0.1.6] - 2026-04-03
 
 ### Added
-- `galdr update-deps`: command to update yt-dlp and other dependencies in place
+- `galdr update-deps`: command to update platform-download and other dependencies in place
 - Active-frame silence stats in perception summary: `silence_pct`, `active_duration_sec`, `silent_duration_sec`, `mean_attention_active`, `mean_pattern_active`, `attention_range_active` — when silence exceeds 10%, catalog ranking uses active-frame stats instead of whole-track means
 - Null signal guard: tracks with RMS below threshold exit early with `{null_signal: true}`, no files written, not indexed — prevents degenerate inputs from polluting catalog
 - `pythonpath = ["src"]` in pytest config for correct src-layout test isolation
@@ -259,8 +272,8 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 ### Fixed
 - Subprocess timeouts added throughout to prevent hung calls
 - JS runtime path detected dynamically instead of hardcoded `/usr/bin/node`
-- yt-dlp version floor tightened to 2026.1.0
-- VTT filename detection made dynamic (was fragile on some yt-dlp versions)
+- Platform downloader version floor tightened to 2026.1.0 for compatibility
+- VTT filename detection made dynamic across downloader versions
 - `pattern_break_counts`, frame semantics, and unified return shapes across DSP/IO separation
 
 ### Changed
@@ -269,7 +282,7 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 ## [0.1.3] - 2026-03-27
 
 ### Added
-- Security: input validation for YouTube URLs and slugs (`validate_youtube_url`, `validate_slug` in `fetch.py`)
+- Security: input validation for source URLs and slugs in `fetch.py`
 - Security: SECURITY.md with private vulnerability reporting policy
 
 ### Changed
@@ -282,7 +295,7 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 ## [0.1.2] - 2026-03-22
 
 ### Added
-- `galdr fetch`: auto-derive slug, artist, and title from YouTube metadata — `--name`/`--artist`/`--title` now optional when a URL is provided
+- `galdr fetch`: auto-derive slug, artist, and title from source metadata — `--name`/`--artist`/`--title` now optional when a URL is provided
 
 ### Fixed
 - pytest runs fast by default (`-m 'not slow'` in `pyproject.toml`); slow functional tests still accessible via `pytest -m slow`
@@ -294,9 +307,9 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 - `--version` / `-V` flag added to CLI
 
 ### Fixed
-- Quote YouTube URLs in all shell examples (zsh glob expansion fix)
-- `yt-dlp>=2024.1.0` added to `install_requires` (was missing; broke `galdr fetch` on clean installs)
-- Documented `--no-download` and explicit `--artist`/`--title` fallback for when YouTube blocks audio
+- Quote source URLs in all shell examples (zsh glob expansion fix)
+- Platform downloader added to `install_requires` (was missing; broke `galdr fetch` on clean installs)
+- Documented `--no-download` and explicit `--artist`/`--title` fallback for blocked audio downloads
 
 ## [0.1.0] - 2026-03-20
 
@@ -310,6 +323,6 @@ This section describes the 0.7.2 source changes. Release pages and registries es
 - Catalog: persistent track comparison across sessions
 - CLI: `galdr listen`, `galdr catalog`, `galdr compare`
 - `galdr assemble` — build model prompts from analysis data with mode/template control
-- `galdr fetch` — download audio and context via yt-dlp with optional auto-analysis
+- `galdr fetch` — download audio and context from a source URL with optional auto-analysis
 - `galdr frames` — extract and describe video frames at structural moments
 - SKILL.md for AI agent integration

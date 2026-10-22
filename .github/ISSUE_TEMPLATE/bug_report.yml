@@ -52,7 +52,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: If this involves YouTube/downloads, paste `galdr doctor` output.
+      description: If this involves audio decoding, paste `galdr doctor` output and the local file format.
       render: text
     validations:
       required: false

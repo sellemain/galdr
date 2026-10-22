@@ -11,7 +11,7 @@ Rules:
 - Give a best-effort timestamp for each decisive audible hinge.
 - Record uncertainty honestly. A timestamp is an audio-model estimate, not a computed measurement.
 - Do not infer biography, genre history, intent, or literal sources.
-- Do not guess lyrics. If supplied words matter, treat them as separate text evidence.
+- Do not guess or transcribe words. This packet records audible behavior, not lyrics.
 - Set `literal_claim_allowed` to `false`.
 - Return JSON only. Follow `galdr.inner_ear_packet.v0` as documented in `docs/INNER-EAR.md`.
 

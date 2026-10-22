@@ -89,16 +89,16 @@ def test_known_wrong_track_rejected_at_direct_and_disk_entrypoints(tmp_path, kin
 
     wrong = packet(kind, slug="other")
     with pytest.raises(ValueError, match="does not match"):
-        assemble_prompt(analysis(), mode="blind", witness_packet=wrong)
+        assemble_prompt(analysis(), witness_packet=wrong)
     with pytest.raises(ValueError, match="does not match"):
-        assemble(analysis(), mode="blind", witness_packet=wrong)
+        assemble(analysis(), witness_packet=wrong)
     write_analysis(tmp_path, analysis())
     with pytest.raises(ValueError, match="does not match"):
-        assemble_prompt_from_disk("demo", tmp_path, mode="blind", witness_packet=wrong)
+        assemble_prompt_from_disk("demo", tmp_path, witness_packet=wrong)
     with pytest.raises(ValueError, match="does not match"):
-        assemble("demo", analysis_dir=tmp_path, mode="blind", witness_packet=wrong)
+        assemble("demo", analysis_dir=tmp_path, witness_packet=wrong)
     with pytest.raises(ValueError, match="does not match"):
-        Analysis.from_slug("demo", tmp_path).to_prompt(mode="blind", witness_packet=wrong)
+        Analysis.from_slug("demo", tmp_path).to_prompt(witness_packet=wrong)
 
 
 @pytest.mark.parametrize("kind", ["inner", "hearing"])
@@ -110,7 +110,7 @@ def test_hash_match_conflict_and_malformed_hash(tmp_path, kind):
     data = analysis(digest=digest)
     result = {}
     prompt = assemble_prompt(
-        data, mode="blind", witness_packet=packet(kind, digest=digest.upper()), binding_out=result
+        data, witness_packet=packet(kind, digest=digest.upper()), binding_out=result
     )
     assert result["status"] == "metadata_hash_match"
     assert "not proof of authenticity" in prompt
@@ -119,20 +119,18 @@ def test_hash_match_conflict_and_malformed_hash(tmp_path, kind):
         == result
     )
     with pytest.raises(ValueError, match="SHA-256 does not match"):
-        assemble_prompt(data, mode="blind", witness_packet=packet(kind, digest="f" * 64))
+        assemble_prompt(data, witness_packet=packet(kind, digest="f" * 64))
     with pytest.raises(ValueError, match="64-character hexadecimal"):
-        assemble_prompt(data, mode="blind", witness_packet=packet(kind, digest="garbage"))
+        assemble_prompt(data, witness_packet=packet(kind, digest="garbage"))
 
 
 def test_legacy_and_unknown_identity_warn_without_false_verification():
     from galdr.assemble import assemble_prompt
 
-    prompt = assemble_prompt(analysis(), mode="blind", witness_packet=packet())
+    prompt = assemble_prompt(analysis(), witness_packet=packet())
     assert "identity_only_audio_unverified" in prompt
     assert "source audio bytes could not be compared" in prompt
-    prompt = assemble_prompt(
-        {"report": {"duration_seconds": 1}}, mode="blind", witness_packet=packet()
-    )
+    prompt = assemble_prompt({"report": {"duration_seconds": 1}}, witness_packet=packet())
     assert "unverified" in prompt
     assert "no comparable track" in prompt
 
@@ -143,11 +141,11 @@ def test_mixed_analysis_module_identities_and_hashes_rejected():
     mixed = analysis()
     mixed["harmony"] = {"track": "other"}
     with pytest.raises(ValueError, match="modules disagree on track"):
-        assemble_prompt(mixed, mode="blind", witness_packet=packet())
+        assemble_prompt(mixed, witness_packet=packet())
     mixed = analysis(digest="a" * 64)
     mixed["melody"] = {"track": "demo", "source": {"audio_sha256": "b" * 64}}
     with pytest.raises(ValueError, match="modules disagree on source"):
-        assemble_prompt(mixed, mode="blind", witness_packet=packet(digest="a" * 64))
+        assemble_prompt(mixed, witness_packet=packet(digest="a" * 64))
 
 
 def test_renamed_source_path_and_replaced_old_file_are_not_read(tmp_path):
@@ -158,7 +156,7 @@ def test_renamed_source_path_and_replaced_old_file_are_not_read(tmp_path):
     old.write_bytes(b"replaced after analysis")
     data = analysis(digest=digest)
     data["report"]["source"]["audio_path"] = str(old)
-    prompt = assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest))
+    prompt = assemble_prompt(data, witness_packet=packet(digest=digest))
     assert "metadata_hash_match" in prompt
     assert old.read_bytes() == b"replaced after analysis"
 
@@ -199,8 +197,6 @@ def test_cli_mismatch_and_staging_failure_leave_outputs_unchanged(tmp_path):
         "demo",
         "--analysis-dir",
         str(tmp_path),
-        "--mode",
-        "blind",
         "--witness-packet",
         str(witness),
         "--output",
@@ -234,7 +230,7 @@ def test_cli_mismatch_and_staging_failure_leave_outputs_unchanged(tmp_path):
 def test_no_witness_and_template_only_have_no_witness_claim(tmp_path):
     from galdr.assemble import assemble_prompt
 
-    plain = assemble_prompt(analysis(), mode="blind")
+    plain = assemble_prompt(analysis())
     assert "Witness source binding" not in plain
     template = assemble_prompt(
         analysis(), template="inner-ear", witness_packet=packet(slug="other")
@@ -320,8 +316,6 @@ def test_cli_hash_conflict_precedes_output_and_matching_hash_is_recorded(tmp_pat
         "demo",
         "--analysis-dir",
         str(tmp_path),
-        "--mode",
-        "blind",
         "--witness-packet",
         str(witness),
         "--output",
@@ -386,7 +380,7 @@ def test_cli_listen_stamps_same_analyzed_bytes_across_modules(tmp_path):
 
     binding = {}
     assemble_prompt_from_disk(
-        "demo", root, mode="blind", witness_packet=packet(digest=digest), binding_out=binding
+        "demo", root, witness_packet=packet(digest=digest), binding_out=binding
     )
     assert binding["status"] == "metadata_hash_match"
 
@@ -397,9 +391,7 @@ def test_matching_packet_hash_does_not_hide_hashless_legacy_module():
     data = analysis(digest="a" * 64)
     data["harmony"] = {"track": "demo", "duration": 1.0}
     binding = {}
-    prompt = assemble_prompt(
-        data, mode="blind", witness_packet=packet(digest="a" * 64), binding_out=binding
-    )
+    prompt = assemble_prompt(data, witness_packet=packet(digest="a" * 64), binding_out=binding)
     assert binding["status"] == "metadata_hash_match_partial"
     assert "audio bytes remain unverified" in prompt
 
@@ -451,30 +443,14 @@ def test_output_regular_mode_preserved_and_symlink_rejected_before_write(tmp_pat
     assert link.is_symlink()
 
 
-@pytest.mark.parametrize("kind", ["inner", "hearing"])
-def test_context_only_disk_and_analysis_entrypoint_are_unverified(tmp_path, kind):
-    from galdr import Analysis
-    from galdr.assemble import assemble_prompt, assemble_prompt_from_disk
+def test_context_only_disk_is_not_audio_analysis(tmp_path):
+    from galdr.assemble import assemble_prompt_from_disk
 
     context_dir = tmp_path / "demo"
     context_dir.mkdir()
     (context_dir / "context.json").write_text(json.dumps({"title": "Context only"}))
-    binding = {}
-    prompt = assemble_prompt_from_disk(
-        "demo", tmp_path, mode="blind", witness_packet=packet(kind), binding_out=binding
-    )
-    assert binding["status"] == "unverified"
-    assert "no comparable track" in prompt
-    assert "unverified" in Analysis.from_slug("demo", tmp_path).to_prompt(
-        mode="blind", witness_packet=packet(kind)
-    )
-    direct_binding = {}
-    assemble_prompt({}, mode="blind", witness_packet=packet(kind), binding_out=direct_binding)
-    assert direct_binding["status"] == "unverified"
-    with pytest.raises(ValueError, match="requested analysis slug"):
-        assemble_prompt_from_disk(
-            "demo", tmp_path, mode="blind", witness_packet=packet(kind, slug="other")
-        )
+    with pytest.raises(ValueError, match="No analysis found"):
+        assemble_prompt_from_disk("demo", tmp_path)
 
 
 @pytest.mark.parametrize("malformed", ["module", "stream"])
@@ -494,12 +470,10 @@ def test_malformed_loaded_identity_rejected_direct_and_disk(tmp_path, malformed)
         }
         expected = "perception stream metadata is malformed"
     with pytest.raises(ValueError, match=expected):
-        assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest))
+        assemble_prompt(data, witness_packet=packet(digest=digest))
     write_analysis(tmp_path, data)
     with pytest.raises(ValueError, match=expected):
-        assemble_prompt_from_disk(
-            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
-        )
+        assemble_prompt_from_disk("demo", tmp_path, witness_packet=packet(digest=digest))
 
 
 def test_loaded_missing_module_none_is_not_malformed(tmp_path):
@@ -510,7 +484,6 @@ def test_loaded_missing_module_none_is_not_malformed(tmp_path):
     assemble_prompt_from_disk(
         "demo",
         tmp_path,
-        mode="blind",
         witness_packet=packet(digest="a" * 64),
         binding_out=binding,
     )
@@ -527,11 +500,9 @@ def test_present_uninspectable_module_rejected_on_disk_and_cli(tmp_path, content
     broken.write_text(contents)
     # Legacy/no-witness callers retain the graceful loader behavior.
     assert load_analysis("demo", tmp_path)["harmony"] is None
-    assert "Witness source binding" not in assemble_prompt_from_disk("demo", tmp_path, mode="blind")
+    assert "Witness source binding" not in assemble_prompt_from_disk("demo", tmp_path)
     with pytest.raises(ValueError, match="harmony.*malformed"):
-        assemble_prompt_from_disk(
-            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
-        )
+        assemble_prompt_from_disk("demo", tmp_path, witness_packet=packet(digest=digest))
 
     witness = tmp_path / "witness.json"
     witness.write_text(json.dumps(packet(digest=digest)))
@@ -550,8 +521,6 @@ def test_present_uninspectable_module_rejected_on_disk_and_cli(tmp_path, content
             "demo",
             "--analysis-dir",
             str(tmp_path),
-            "--mode",
-            "blind",
             "--witness-packet",
             str(witness),
             "--output",
@@ -575,12 +544,12 @@ def test_loaded_top_level_module_without_track_is_partial_direct_and_disk(tmp_pa
     data = analysis(digest=digest)
     data["harmony"] = {"source": {"audio_sha256": digest}}
     binding = {}
-    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
+    assemble_prompt(data, witness_packet=packet(digest=digest), binding_out=binding)
     assert binding["status"] == "metadata_hash_match_partial"
     write_analysis(tmp_path, data)
     binding = {}
     assemble_prompt_from_disk(
-        "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest), binding_out=binding
+        "demo", tmp_path, witness_packet=packet(digest=digest), binding_out=binding
     )
     assert binding["status"] == "metadata_hash_match_partial"
 
@@ -596,7 +565,7 @@ def test_nested_perception_stream_without_track_keeps_full_match():
         "stream_metadata": {"source": {"audio_sha256": digest}},
     }
     binding = {}
-    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
+    assemble_prompt(data, witness_packet=packet(digest=digest), binding_out=binding)
     assert binding["status"] == "metadata_hash_match"
 
 
@@ -614,7 +583,7 @@ def test_rendered_raw_perception_stream_without_source_metadata_is_partial_direc
     }
     direct_binding = {}
     direct_prompt = assemble_prompt(
-        data, mode="blind", witness_packet=packet(digest=digest), binding_out=direct_binding
+        data, witness_packet=packet(digest=digest), binding_out=direct_binding
     )
     assert "switch" in direct_prompt
     assert direct_binding["status"] == "metadata_hash_match_partial"
@@ -631,7 +600,6 @@ def test_rendered_raw_perception_stream_without_source_metadata_is_partial_direc
     disk_prompt = assemble_prompt_from_disk(
         "demo",
         tmp_path,
-        mode="blind",
         witness_packet=packet(digest=digest),
         binding_out=disk_binding,
     )
@@ -653,8 +621,6 @@ def test_rendered_raw_perception_stream_without_source_metadata_is_partial_direc
             "demo",
             "--analysis-dir",
             str(tmp_path),
-            "--mode",
-            "blind",
             "--witness-packet",
             str(witness_path),
             "--output",
@@ -682,7 +648,7 @@ def test_empty_ignored_perception_stream_without_metadata_keeps_full_match():
     data = analysis(digest=digest)
     data["perception"] = {"track": "demo", "source": {"audio_sha256": digest}, "stream": []}
     binding = {}
-    assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest), binding_out=binding)
+    assemble_prompt(data, witness_packet=packet(digest=digest), binding_out=binding)
     assert binding["status"] == "metadata_hash_match"
 
 
@@ -698,7 +664,7 @@ def test_wrapped_perception_stream_hash_conflict_still_rejected_direct_and_disk(
         "stream_metadata": {"source": {"audio_sha256": "b" * 64}},
     }
     with pytest.raises(ValueError, match="analysis modules disagree on source"):
-        assemble_prompt(data, mode="blind", witness_packet=packet(digest=digest))
+        assemble_prompt(data, witness_packet=packet(digest=digest))
 
     write_analysis(
         tmp_path,
@@ -716,6 +682,4 @@ def test_wrapped_perception_stream_hash_conflict_still_rejected_direct_and_disk(
         )
     )
     with pytest.raises(ValueError, match="analysis modules disagree on source"):
-        assemble_prompt_from_disk(
-            "demo", tmp_path, mode="blind", witness_packet=packet(digest=digest)
-        )
+        assemble_prompt_from_disk("demo", tmp_path, witness_packet=packet(digest=digest))

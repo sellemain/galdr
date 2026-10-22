@@ -68,7 +68,6 @@ def test_assemble_accepts_raw_analysis_dict():
     prompt = assemble(
         {"report": {"duration_seconds": 61.0, "detected_pulse_bpm": 90.0}},
         context={"artist": "Example", "title": "Demo"},
-        mode="blind",
     )
 
     assert "## Galdr Analysis" in prompt
@@ -82,7 +81,6 @@ def test_assemble_accepts_witness_packet():
 
     prompt = assemble(
         {"report": {"duration_seconds": 61.0}},
-        mode="blind",
         witness_packet={
             "schema": "galdr.inner_ear_packet.v0",
             "subject": {"slug": "demo"},
@@ -128,7 +126,7 @@ def test_analysis_object_accepts_witness_packet(tmp_path):
         "assembler_notes": [],
     }
 
-    prompt = assemble(analysis, mode="blind", witness_packet=packet)
+    prompt = assemble(analysis, witness_packet=packet)
 
     assert "## Optional witness packet" in prompt
 

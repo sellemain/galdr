@@ -2,7 +2,7 @@
 
 The Galdr image is an optional runtime for people and agents that do not want to install Python, ffmpeg, and the scientific Python stack on the host. The normal contributor workflow remains `uv sync`.
 
-Release images are published at [`ghcr.io/sellemain/galdr`](https://github.com/sellemain/galdr/pkgs/container/galdr) and can be pulled anonymously. Each image is built from the repository's committed `uv.lock`, so Galdr, yt-dlp, and the Python analysis stack use the same exact dependency versions exercised by CI. Pull a newer Galdr image when you want newer locked dependencies.
+Release images are published at [`ghcr.io/sellemain/galdr`](https://github.com/sellemain/galdr/pkgs/container/galdr) and can be pulled anonymously. Each image is built from the repository's committed `uv.lock`, so Galdr and the Python analysis stack use the same exact dependency versions exercised by CI. Pull a newer Galdr image when you want newer locked dependencies.
 
 ## Workspace storage
 
@@ -10,7 +10,7 @@ Galdr keeps durable data in a bind-mounted workspace:
 
 ```text
 work/
-├── audio/       # supplied or downloaded source media
+├── audio/       # supplied local audio
 ├── analysis/    # generated analysis artifacts
 └── .galdr/      # cross-track catalog state
 ```
@@ -33,20 +33,11 @@ The result is written to `analysis/song/`. A successful analysis includes `galdr
 
 Each run writes into a hidden sibling staging directory before promotion to `analysis/<slug>/`. A cancelled container may leave a hidden `.slug.tmp-*` directory; incomplete staged output is not promoted. A failure before promotion leaves the previous completed directory intact. For an existing result, promotion renames that directory to a backup, then renames staging into place. Readers may briefly find the canonical path absent between renames. On ordinary promotion failure Galdr attempts to restore the backup, but interruption or failed restoration can leave the canonical path absent; promotion is not crash-durable.
 
-On a successful rerun, only an existing regular `context.json` is carried forward as opaque bytes. This keeps fetched lyrics, source metadata, and frame descriptions even if the JSON is currently malformed; a missing context stays missing. Old generated reports, plots, streams, indexes, and completion markers are replaced, not copied. A symlink, directory, or other non-regular `context.json`, or a failed context copy, aborts promotion and leaves the previous track directory unchanged.
+On a successful rerun, only an existing regular `context.json` is carried forward as opaque bytes. This preserves existing operator-supplied metadata even if the JSON is currently malformed; the file is not included in prompt assembly unless explicitly selected with `--context-file`, and legacy lyric and visual fields are ignored even then. A missing context stays missing. Old generated reports, plots, streams, indexes, and completion markers are replaced, not copied. A symlink, directory, or other non-regular `context.json`, or a failed context copy, aborts promotion and leaves the previous track directory unchanged.
 
-## Fetch and analyze
+## Network boundary
 
-```bash
-docker run --rm \
-  --user "$(id -u):$(id -g)" \
-  -v "$PWD:/work" \
-  -v galdr-cache:/cache \
-  ghcr.io/sellemain/galdr:latest \
-  fetch '<youtube-url>' --analyze
-```
-
-Local analysis and prompt assembly do not need network access. Fetch, optional frame downloads/descriptions, Inner Ear uploads, and dependency updates can use it; see [SECURITY.md](../SECURITY.md) for the data sent and limits.
+`listen`, `assemble`, and `packet` use local files and do not fetch source media. The optional `inner-ear` command sends the named audio to its configured model provider only when invoked explicitly; see [SECURITY.md](../SECURITY.md).
 
 ## Separate mounts for workers
 
@@ -67,7 +58,6 @@ Use one writer per `analysis/<slug>` and catalog. Galdr does not currently coord
 
 The container sets these defaults:
 
-- `GALDR_AUDIO_DIR=/work/audio`
 - `GALDR_ANALYSIS_DIR=/work/analysis`
 - `GALDR_CATALOG_DIR=/work/.galdr`
 - `XDG_CACHE_HOME=/cache`
@@ -82,6 +72,6 @@ Run `doctor` to inspect the image runtime:
 docker run --rm ghcr.io/sellemain/galdr:latest doctor
 ```
 
-Pull a newer image to update Galdr or yt-dlp. Do not use `galdr update-deps` as an image-upgrade mechanism; changes inside a disposable container are lost.
+Pull a newer image to update Galdr and its locked analysis dependencies. The container does not update itself.
 
 Release tags are immutable. Prefer a version tag or `sha-<commit>` tag in automation rather than `latest`.

@@ -4,20 +4,12 @@ Two entry points:
   assemble_prompt(analysis, context, ...)  — takes data dicts directly (Python API)
   assemble_prompt_from_disk(slug, ...)     — loads from analysis dir (CLI path)
 
-Output structure (controlled by mode):
+Output structure:
   [Template instructions]  <- prepended when --template is not "none"
-  [Background]             <- artist background + song context (full, context)
-  [Galdr analysis]         <- metrics, events, melody        (all modes)
-  [Lyrics]                 <- timed lyrics / captions         (full, lyrics)
+  [Supplied context]       <- only when explicitly provided by caller
+  [Galdr analysis]         <- metrics, events, melody
   [Vocal timing]           <- optional text-free activity windows
-  [Frame descriptions]     <- vision descriptions at events  (full, if present)
   [Optional witness]       <- inner-ear packet or hearing stream (when provided)
-
-Modes:
-  full     — everything available. Best default output. (DEFAULT)
-  lyrics   — galdr + lyrics. Words, no story.
-  context  — galdr + background. Story, no words.
-  blind    — galdr data only. No prior knowledge. Purest experience.
 
 Templates:
   none     — data block only, user adds their own instructions. (DEFAULT)
@@ -26,7 +18,7 @@ Templates:
   arc-family — prepends the shared ARC prompt-family base, optionally with a lens
   <path>   — any file path, read directly
 
-Default mode is full (graceful degradation — missing sections silently omitted).
+Default assembly includes audio evidence only; supplied context is opt-in.
 Default template is none.
 """
 
@@ -41,7 +33,6 @@ from .arc import derive_arc_scales, select_arc_scale
 from .boundary import derive_boundary_candidates
 from .metric_vocabulary import display_name, glossary_lines
 from .salience import synthesize_salience
-from .captions import dedup_captions_with_timestamps, parse_vtt
 from .witness import (
     HEARING_STREAM_SCHEMA,
     bind_witness_packet,
@@ -51,16 +42,8 @@ from .witness import (
 )
 
 
-# ─── Mode definitions ─────────────────────────────────────────────────────────
+# ─── Assembly defaults ───────────────────────────────────────────────────────
 
-MODES = {
-    "full": {"background": True, "metrics": True, "lyrics": True, "frames": True},
-    "lyrics": {"background": False, "metrics": True, "lyrics": True, "frames": False},
-    "context": {"background": True, "metrics": True, "lyrics": False, "frames": False},
-    "blind": {"background": False, "metrics": True, "lyrics": False, "frames": False},
-}
-
-DEFAULT_MODE = "full"
 DEFAULT_TEMPLATE = "none"
 VOCAL_TIMING_SCHEMA = "galdr.vocal_timing.v1"
 
@@ -77,7 +60,6 @@ ARC_LENS_TEMPLATES = {
     "dance": "ARC-LENS-DANCE.md",
     "structure": "ARC-LENS-STRUCTURE.md",
     "meaning": "ARC-LENS-MEANING.md",
-    "lyrics-study": "ARC-LENS-LYRICS-STUDY.md",
     "classical": "ARC-LENS-CLASSICAL.md",
     "ritual": "ARC-LENS-RITUAL.md",
 }
@@ -88,7 +70,6 @@ ARC_LENS_ALIASES = {
     "arc-dance": "dance",
     "arc-structure": "structure",
     "arc-meaning": "meaning",
-    "arc-lyrics-study": "lyrics-study",
     "arc-classical": "classical",
     "arc-ritual": "ritual",
 }
@@ -244,136 +225,6 @@ def load_context(slug: str, analysis_dir: Path) -> dict:
     return _load_json(path) or {}
 
 
-def _has_lyrics(context: dict) -> bool:
-    """Return True when context already contains usable lyric/caption text."""
-    lyrics = context.get("lyrics")
-    if not lyrics:
-        return False
-    if isinstance(lyrics, str):
-        return bool(lyrics.strip())
-    if lyrics.get("timed_lines"):
-        return True
-    if lyrics.get("caption_lines"):
-        return True
-    if (lyrics.get("genius_text") or "").strip():
-        return True
-    if (lyrics.get("full_text") or "").strip():
-        return True
-    return False
-
-
-def _caption_candidates(slug: str, analysis_dir: Path, context: dict) -> list[Path]:
-    """Find raw VTT caption files associated with a slug."""
-    candidates: list[Path] = []
-    dl = context.get("download") if isinstance(context.get("download"), dict) else {}
-    captions_file = dl.get("captions_file") or context.get("captions_file")
-    if captions_file:
-        candidates.append(Path(captions_file))
-    audio_file = context.get("audio_file") or dl.get("audio_file")
-    if audio_file:
-        audio_dir = Path(audio_file).expanduser().parent
-        candidates.extend(sorted(audio_dir.glob(f"{slug}*.vtt")))
-    candidates.extend(sorted((analysis_dir.parent / "audio").glob(f"{slug}*.vtt")))
-    candidates.extend(sorted(Path("audio").glob(f"{slug}*.vtt")))
-    seen = set()
-    unique = []
-    for path in candidates:
-        resolved = path.expanduser()
-        key = str(resolved)
-        if key not in seen and resolved.exists():
-            seen.add(key)
-            unique.append(resolved)
-    return unique
-
-
-def _augment_context_with_caption_file(slug: str, analysis_dir: Path, context: dict) -> dict:
-    """Add lyrics from a raw VTT file when context.json lacks them."""
-    if _has_lyrics(context):
-        return context
-    for path in _caption_candidates(slug, analysis_dir, context):
-        segments = parse_vtt(path)
-        caption_lines = dedup_captions_with_timestamps(segments)
-        if caption_lines:
-            augmented = dict(context)
-            augmented["lyrics"] = {
-                "source": "local-vtt-captions",
-                "captions_file": str(path),
-                "caption_lines": caption_lines,
-                "full_text": "\n".join(line["text"] for line in caption_lines),
-                "genius_text": None,
-            }
-            return augmented
-    return context
-
-
-def _lyrics_source_label(lyrics: dict) -> str | None:
-    """Return a short human-readable source label for the Lyrics section."""
-    source = lyrics.get("source")
-    if source == "local-vtt-captions":
-        path = lyrics.get("captions_file")
-        return f"local VTT captions ({path})" if path else "local VTT captions"
-    if source == "youtube-auto-captions":
-        return "YouTube auto-captions"
-    if source == "youtube-music-timed-lyrics":
-        timed_source = lyrics.get("timed_lyrics_source") or {}
-        provider = timed_source.get("provider_source")
-        return (
-            f"YouTube Music timed lyrics ({provider})" if provider else "YouTube Music timed lyrics"
-        )
-    if source == "genius+youtube-music-timed-lyrics":
-        timed_source = lyrics.get("timed_lyrics_source") or {}
-        provider = timed_source.get("provider_source")
-        suffix = (
-            f" + YouTube Music timed lyrics ({provider})"
-            if provider
-            else " + YouTube Music timed lyrics"
-        )
-        url = lyrics.get("genius_url")
-        return f"Genius ({url}){suffix}" if url else f"Genius lyrics{suffix}"
-    if source == "genius+autocaptions":
-        return "Genius lyrics + YouTube auto-captions"
-    if source == "genius":
-        url = lyrics.get("genius_url")
-        return f"Genius ({url})" if url else "Genius"
-    return source if isinstance(source, str) and source.strip() and source != "none" else None
-
-
-def _lyrics_timing_verdict(lyrics: dict) -> dict[str, str]:
-    """Return assemble-facing labels for lyric timing confidence."""
-    if lyrics.get("timed_lines"):
-        return {
-            "surface": "timed_lines",
-            "heading": "YouTube Music timed lyrics",
-            "confidence_note": "provider line timing; verify central words",
-        }
-
-    if lyrics.get("caption_lines"):
-        source = lyrics.get("source")
-        if source == "youtube-auto-captions":
-            return {
-                "surface": "caption_lines",
-                "heading": "autocaptions",
-                "confidence_note": "coarse timing; text may contain mishears",
-            }
-        if source == "local-vtt-captions":
-            return {
-                "surface": "caption_lines",
-                "heading": "local VTT captions",
-                "confidence_note": "coarse timing; text may contain transcription or alignment errors",
-            }
-        return {
-            "surface": "caption_lines",
-            "heading": "captions",
-            "confidence_note": "coarse timing; verify text and alignment",
-        }
-
-    return {
-        "surface": "none",
-        "heading": "Genius",
-        "confidence_note": "clean text, no timestamps",
-    }
-
-
 # ─── Section builders ─────────────────────────────────────────────────────────
 
 
@@ -442,18 +293,6 @@ def _build_song_context(ctx_value) -> list[str]:
             if claim:
                 lines.append(f"Song context claim: {claim}{_format_source_tail(item)}")
 
-    lyric_references = ctx_value.get("lyric_references")
-    if isinstance(lyric_references, list):
-        for item in lyric_references:
-            if not isinstance(item, dict):
-                continue
-            reference = str(item.get("reference") or "").strip()
-            meaning = str(item.get("meaning") or "").strip()
-            if not reference and not meaning:
-                continue
-            text = f"{reference}: {meaning}" if reference and meaning else reference or meaning
-            lines.append(f"Song lyric reference: {text}{_format_source_tail(item)}")
-
     source_notes = ctx_value.get("source_notes")
     if isinstance(source_notes, list):
         for note in source_notes:
@@ -468,7 +307,7 @@ def _build_track_header(context: dict) -> str | None:
     """Build a brief track identity block: artist, title, source URL."""
     artist = context.get("artist", "")
     title = context.get("title", "")
-    url = context.get("youtube_url", "") or context.get("source_url", "")
+    url = context.get("source_url", "")
 
     lines = []
     if artist or title:
@@ -1200,76 +1039,6 @@ def _build_metrics(analysis: dict, *, compact: bool = False) -> str:
     return "\n".join(lines)
 
 
-def _build_lyrics(context: dict) -> str | None:
-    """Build lyrics section(s) from context.json.
-
-    When multiple lyric evidence sources are available, renders separate
-    sections for provider-timed lyric lines, autocaptions, and clean Genius text.
-
-    Provider-timed lines carry line-level timing evidence. Autocaptions remain
-    coarse orientation only; Genius is clean text without timing.
-
-    Falls back to a single section if only one source is available.
-    """
-    lyrics = context.get("lyrics")
-    if not lyrics:
-        return None
-    if isinstance(lyrics, str):
-        # Legacy plain-string format
-        return f"## Lyrics\n\n{lyrics.strip()}" if lyrics.strip() else None
-
-    source_label = _lyrics_source_label(lyrics)
-    source_line = f"Source: {source_label}" if source_label else None
-    lyrics_usable = lyrics.get("use_in_prompt", True)
-    genius_text = (lyrics.get("genius_text") or "") if lyrics_usable else ""
-    timed_lines = lyrics.get("timed_lines") or []
-    caption_lines = lyrics.get("caption_lines") or []
-    timing_verdict = _lyrics_timing_verdict(lyrics)
-
-    sections: list[str] = []
-
-    if timed_lines:
-        timed_section = [
-            f"## Lyrics — {timing_verdict['heading']} ({timing_verdict['confidence_note']})\n"
-        ]
-        if source_line:
-            timed_section.append(source_line)
-        for entry in timed_lines:
-            ts = entry.get("ts", "?")
-            text = entry.get("text", "")
-            timed_section.append(f"[{ts}]  {text}")
-        sections.append("\n".join(timed_section))
-
-    if caption_lines:
-        cap_section = [
-            f"## Lyrics — {timing_verdict['heading']} ({timing_verdict['confidence_note']})\n"
-        ]
-        if source_line:
-            cap_section.append(source_line)
-        for entry in caption_lines:
-            ts = entry.get("ts", "?")
-            text = entry.get("text", "")
-            cap_section.append(f"[{ts}]  {text}")
-        sections.append("\n".join(cap_section))
-
-    if genius_text.strip():
-        genius_section = ["## Lyrics — Genius (clean text, no timestamps)\n"]
-        if source_line:
-            genius_section.append(source_line)
-        genius_section.append(genius_text.strip())
-        sections.append("\n".join(genius_section))
-
-    if not sections:
-        # Fall back to full_text for old context.json files
-        text = lyrics.get("full_text", "") if lyrics_usable else ""
-        if text and text.strip():
-            prefix = f"{source_line}\n" if source_line else ""
-            return f"## Lyrics\n\n{prefix}{text.strip()}"
-        return None
-
-    return "\n\n".join(sections)
-
-
 def validate_vocal_timing(packet: dict | None) -> dict | None:
     """Validate a text-free vocal activity packet used for sound-only lenses."""
     if packet is None:
@@ -1374,54 +1143,6 @@ def _build_vocal_timing(packet: dict) -> str:
     return "\n".join(lines)
 
 
-def _build_frames(context: dict) -> str | None:
-    """Build video frame descriptions section if present.
-
-    Expects frame_descriptions as a list of dicts with keys:
-      time, event_type, event (label), window (list of timestamps), description
-    """
-    frames = context.get("frame_descriptions")
-    if not frames:
-        return None
-
-    lines = ["## Visual context (video frames at structural moments)\n"]
-    lines.append(
-        "These descriptions come from 3 sequential frames extracted around each"
-        " structural event. This is optional context — the music stands alone."
-    )
-    lines.append("")
-
-    for f in frames:
-        t = f.get("time", 0)
-        kind = f.get("kind", "anchor")
-        desc = f.get("description", "")
-
-        # Build event label from kind + event metadata
-        if kind == "coverage":
-            label = f"[{_fmt_time(t)}] (coverage)"
-        else:
-            ev = f.get("event") or {}
-            if isinstance(ev, dict):
-                etype = ev.get("type", "")
-                intensity = ev.get("intensity")
-                if intensity is not None:
-                    label = f"[{_fmt_time(t)}] ({etype}, intensity {intensity:.2f})"
-                elif etype:
-                    label = f"[{_fmt_time(t)}] ({etype})"
-                else:
-                    label = f"[{_fmt_time(t)}] ({f.get('event', '')})"
-            else:
-                # event is a string label (legacy frame_descriptions format)
-                event_label = ev if isinstance(ev, str) else f.get("event", "")
-                label = f"[{_fmt_time(t)}] ({event_label})" if event_label else f"[{_fmt_time(t)}]"
-
-        lines.append(label)
-        lines.append(f"  {desc}")
-        lines.append("")
-
-    return "\n".join(lines)
-
-
 def _voice_intensity(event: dict) -> str | None:
     voice = event.get("voice")
     if isinstance(voice, dict):
@@ -1513,12 +1234,11 @@ def _build_hearing_stream_section(packet: dict) -> str:
         "Evidence roles:",
         "- Prefer source-bound Galdr measurement for candidate timing, structure, pressure, returns, and silence; confirm release-critical boundaries against the exact recording or a reviewed map.",
         "- Prefer this stream for surface, voice body, local intensity, and support density color.",
-        "- Prefer lyrics/context only when the lens earns them.",
+        "- Prefer supplied context only when the lens earns it.",
         "- Star a few decisive simultaneous moments. Write the lens contract, not a transcript.",
         "- Tone: alive grounded companion. Keep human temperature and care. No first-listen rapture, new-age haze, or mystic-guide voice. Do not flatten into dead inventory prose.",
         "- Named Galdr language such as pulse, pocket, body lock, motor capture, pressure, or suspended weight is allowed when true and useful. A raw label or score is evidence rather than proof; keep the audible cause nearby and avoid repetition that replaces listening.",
         "- Vary attention across the page: voice, support or pulse, then a different musical feature. Let this track set the page's temperature.",
-        "- Lyrics: quote only when actively referring to the words. Prefer a short hinge line; do not stack stanzas or use quotes as atmosphere.",
         "- Ending options: meaningful residue, a quick surprising cutoff, the last audible fact, or no closer. Do not default to a 'what it leaves' paragraph.",
         "",
         f"Stream provenance: model={packet.get('model') or 'unknown'}; "
@@ -1571,10 +1291,27 @@ def _build_witness_packet(packet: dict) -> str:
 # ─── Core assembly ────────────────────────────────────────────────────────────
 
 
+def _load_explicit_context(path: str | Path) -> dict:
+    """Read caller-supplied context; never discover it implicitly."""
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not load context file {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"Context file {path} must contain a JSON object")
+    return value
+
+
+def _build_custom_data(context: dict) -> str | None:
+    supplied = {key: context[key] for key in ("metadata", "data") if key in context}
+    if not supplied:
+        return None
+    return "### Additional supplied data\n\n" + json.dumps(supplied, indent=2, ensure_ascii=False)
+
+
 def assemble_prompt(
     analysis: dict,
     context: dict | None = None,
-    mode: str = DEFAULT_MODE,
     template: str = DEFAULT_TEMPLATE,
     docs_dir: Path | None = None,
     lens: str | None = None,
@@ -1589,12 +1326,11 @@ def assemble_prompt(
 
     Args:
         analysis: dict from load_analysis() — keys: report, perception, harmony, melody
-        context:  dict from load_context() or fetch pipeline — keys: artist_context,
-                  song_context, lyrics, frame_descriptions. None = empty context.
-        mode:     "full" | "lyrics" | "context" | "blind" (default: "full")
+        context:  explicitly supplied artist/title/background/metadata/data.
+                  Legacy lyric/frame fields are ignored. None = audio-only.
         template: "none" | "arc" | "first" | "arc-family" | file path (default: "none")
         docs_dir: optional path to docs/ directory for local template overrides
-        lens:     optional prompt-family lens: default, sound, sound-sync, dance, structure, meaning, lyrics-study, classical, ritual
+        lens:     optional prompt-family lens: default, sound, sound-sync, dance, structure, meaning, classical, ritual
         witness_packet: optional model-produced listening evidence
         vocal_timing_packet: optional text-free vocal activity windows
 
@@ -1603,8 +1339,6 @@ def assemble_prompt(
     """
     if binding_out is not None:
         binding_out.clear()
-    if mode not in MODES:
-        raise ValueError(f"Unknown mode '{mode}'. Choose from: {', '.join(MODES)}")
     if template == "inner-ear":
         prompt = resolve_template(template, docs_dir, lens=lens)
         if not prompt:
@@ -1618,7 +1352,8 @@ def assemble_prompt(
             binding_out.update(binding)
     vocal_timing_packet = validate_vocal_timing(vocal_timing_packet)
 
-    flags = MODES[mode]
+    if context is not None and not isinstance(context, dict):
+        raise ValueError("Supplied context must be a JSON object")
     ctx = context or {}
 
     sections = []
@@ -1630,35 +1365,22 @@ def assemble_prompt(
             sections.append(tmpl.strip())
             sections.append("\n---\n")
 
-    # Background
-    if flags["background"]:
-        bg = _build_background(ctx)
-        if bg:
-            sections.append(bg)
-
-    # Track header — artist, title, source URL (withheld in blind mode)
-    if mode != "blind":
-        header = _build_track_header(ctx)
-        if header:
-            sections.append(header)
+    # Caller-supplied material is clearly separate from Galdr measurements.
+    if ctx:
+        supplied = [
+            part
+            for part in (_build_track_header(ctx), _build_background(ctx), _build_custom_data(ctx))
+            if part
+        ]
+        if supplied:
+            sections.append("## Caller-supplied context (not verified by Galdr)")
+            sections.extend(supplied)
 
     # Galdr metrics (always included)
     sections.append(_build_metrics(analysis, compact=lens == "classical"))
 
-    # Lyrics
-    if flags["lyrics"]:
-        lyr = _build_lyrics(ctx)
-        if lyr:
-            sections.append(lyr)
-
     if vocal_timing_packet:
         sections.append(_build_vocal_timing(vocal_timing_packet))
-
-    # Frame descriptions
-    if flags["frames"]:
-        frames = _build_frames(ctx)
-        if frames:
-            sections.append(frames)
 
     if witness_packet:
         sections.append(f"Witness source binding ({binding['status']}): {binding['message']}")
@@ -1670,34 +1392,39 @@ def assemble_prompt(
 def assemble_prompt_from_disk(
     slug: str,
     analysis_dir: Path,
-    mode: str = DEFAULT_MODE,
     template: str = DEFAULT_TEMPLATE,
     docs_dir: Path | None = None,
     lens: str | None = None,
     witness_packet: dict | None = None,
     vocal_timing_packet: dict | None = None,
     binding_out: dict | None = None,
+    context_file: str | Path | None = None,
+    context: dict | None = None,
 ) -> str:
     """Assemble a prompt by loading data from disk for a given slug.
 
-    CLI path — loads analysis and context from analysis_dir/slug/.
+    CLI path — loads analysis by slug; context only from an explicit file.
 
     Args:
         slug:         track slug (e.g. "7-helvegen", "tool-lateralus")
         analysis_dir: path to the analysis/ directory
-        mode:         "full" | "lyrics" | "context" | "blind" (default: "full")
+        context_file: explicit JSON object with caller-supplied context
+        context:      explicit Python context dict (mutually exclusive with context_file)
         template:     "none" | "arc" | "first" | "arc-family" | file path (default: "none")
         docs_dir:     optional path to docs/ for local template overrides
-        lens:         optional prompt-family lens: default, sound, sound-sync, dance, structure, meaning, lyrics-study, classical, ritual
+        lens:         optional prompt-family lens: default, sound, sound-sync, dance, structure, meaning, classical, ritual
         vocal_timing_packet: optional text-free vocal activity windows
 
     Returns:
         Complete prompt string ready to send to a model.
     """
+    if context is not None and context_file is not None:
+        raise ValueError("Provide context or context_file, not both")
     if template == "inner-ear":
+        if context is not None or context_file is not None:
+            raise ValueError("Inner Ear discovery cannot include supplied context")
         return assemble_prompt(
             {},
-            mode=mode,
             template=template,
             docs_dir=docs_dir,
             lens=lens,
@@ -1705,15 +1432,13 @@ def assemble_prompt_from_disk(
             vocal_timing_packet=vocal_timing_packet,
         )
     analysis = load_analysis(slug, analysis_dir, strict=witness_packet is not None)
-    context = load_context(slug, analysis_dir)
-    if mode in {"full", "lyrics"}:
-        context = _augment_context_with_caption_file(slug, analysis_dir, context)
-    if not any(analysis.values()) and not context:
-        raise ValueError(f"No analysis or context found for slug '{slug}' in {analysis_dir / slug}")
+    if context_file is not None:
+        context = _load_explicit_context(context_file)
+    if not any(analysis.values()):
+        raise ValueError(f"No analysis found for slug '{slug}' in {analysis_dir / slug}")
     return assemble_prompt(
         analysis,
         context,
-        mode=mode,
         template=template,
         docs_dir=docs_dir,
         lens=lens,

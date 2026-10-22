@@ -2,7 +2,7 @@
 
 Galdr is easiest when an AI agent does the technical work.
 
-You do not need to learn the command line first. Copy the prompt below into Codex, Claude Code, Cursor, OpenClaw, or another agent that can read GitHub and run shell commands. Give it a YouTube URL or a local audio file.
+You do not need to learn the command line first. Copy the prompt below into Codex, Claude Code, Cursor, OpenClaw, or another agent that can read GitHub and run shell commands. Give it a local audio file.
 
 ## Copy This Prompt
 
@@ -19,12 +19,11 @@ First, check whether the `galdr` command is available. If it is missing, install
 If Docker is available but native Python or ffmpeg installation is not appropriate, use the published Galdr container with the current directory mounted at `/work`. Preserve `audio/`, `analysis/`, and `.galdr/` on the host; do not leave required artifacts only in the container layer. See `docs/DOCKER.md`.
 
 Then use Galdr to listen to this song:
-<URL or local file path>
+<local audio file path>
 
 Use the default ARC listening workflow:
-- For a YouTube URL, run `galdr fetch "<url>" --analyze` and capture the printed slug.
-- For a local audio file, run `galdr listen "<path>" --name "<slug>"`.
-- Assemble the prompt with `galdr assemble <slug> --template arc --mode full > prompt.txt`.
+- Run `galdr listen "<path>" --name "<slug>"`.
+- Assemble the prompt with `galdr assemble <slug> --template arc > prompt.txt`.
 - Read the assembled prompt and the generated `analysis/<slug>/<slug>_stream.json` in time order.
 - Write from timestamped listener-state evidence: what changes, when it changes, and how attention is shaped.
 
@@ -33,7 +32,7 @@ Return:
 2. The local paths to `prompt.txt`, `analysis/<slug>/<slug>_stream.json`, and `analysis/<slug>/index.html` if present.
 3. Any setup problem or evidence limitation that affected the result.
 
-Do not summarize the song from memory before reading the Galdr trace. Do not treat lyrics, captions, or background context as proof without checking them. Do not quote metric numbers as if they were the listening experience. Do not overclaim artist intent from structure alone. Do not download or process audio unless the user has appropriate rights or context.
+Do not summarize the song from memory before reading the Galdr trace. Do not treat background context as proof without checking it. Do not quote metric numbers as if they were the listening experience. Do not overclaim artist intent from structure alone. Process only the local audio supplied or identified by the user.
 ```
 
 That is the main path. The rest of this page is for people who want reusable agent instructions, focused readings, or manual command-line control.
@@ -45,36 +44,35 @@ Use this in `AGENTS.md`, `CLAUDE.md`, Cursor rules, or the nearest equivalent wh
 ```md
 ## Music Analysis With Galdr
 
-When asked to analyze a song, performance, music video, or local audio file, use Galdr when available.
+When asked to analyze a local music recording, use Galdr when available.
 
 Galdr turns audio into time-ordered listener-state traces. Treat the traces as evidence, not decoration.
 
 Default workflow:
 1. Check `galdr --version`. If the command is missing, install Galdr from PyPI or run it from the source repo when the environment allows it. If setup is blocked, tell the operator exactly what is missing.
-2. Check that `ffmpeg` is available before processing common audio/video formats.
-3. For a YouTube URL, run `galdr fetch "<url>" --analyze` and capture the printed slug.
-4. For a local file, run `galdr listen "<path>" --name "<slug>"`.
-5. Assemble an ARC prompt with `galdr assemble <slug> --template arc --mode full > prompt.txt`.
-6. Read the assembled prompt and `analysis/<slug>/<slug>_stream.json` in time order.
-7. Write from timestamped evidence: what changes, when it changes, and how attention is shaped.
-8. Return the listening experience plus the local paths to `prompt.txt`, `analysis/<slug>/<slug>_stream.json`, and `analysis/<slug>/index.html` when present.
+2. Check that `ffmpeg` is available before processing common audio formats.
+3. Run `galdr listen "<path>" --name "<slug>"`.
+4. Assemble an ARC prompt with `galdr assemble <slug> --template arc > prompt.txt`.
+5. Read the assembled prompt and `analysis/<slug>/<slug>_stream.json` in time order.
+6. Write from timestamped evidence: what changes, when it changes, and how attention is shaped.
+7. Return the listening experience plus the local paths to `prompt.txt`, `analysis/<slug>/<slug>_stream.json`, and `analysis/<slug>/index.html` when present.
 
 Use lenses when the user asks for a specific reading:
-- `--template arc-family --lens sound --mode blind` for sound as shape, density, pressure, space, body, and motion.
-- `--lens sound-sync --mode blind --vocal-timing-packet vocal-timing.json` for sparse synchronized commentary using sound evidence plus optional text-free vocal windows.
-- `--template arc-family --lens dance --mode blind` for groove, build/drop, repetition, and bodily use.
-- `--template arc-family --lens structure --mode blind` for form, transitions, and mechanical witness.
-- `--template arc-family --lens meaning --mode full` for human situation carried by sound, lyrics, and arrangement.
-- `--template arc-family --lens classical --mode blind` for instrumental or long-form attention.
-- `--template arc-family --lens ritual --mode full` only when ritual mechanics are genuinely present.
+- `--template arc-family --lens sound` for sound as shape, density, pressure, space, body, and motion.
+- `--lens sound-sync --vocal-timing-packet vocal-timing.json` for sparse synchronized commentary using sound evidence plus optional text-free vocal windows.
+- `--template arc-family --lens dance` for groove, build/drop, repetition, and bodily use.
+- `--template arc-family --lens structure` for form, transitions, and mechanical witness.
+- `--template arc-family --lens meaning` for human situation carried by sound and arrangement.
+- `--template arc-family --lens classical` for instrumental or long-form attention.
+- `--template arc-family --lens ritual` only when ritual mechanics are genuinely present.
 
 Do not:
 - summarize the song from memory before reading the trace
-- treat lyrics, captions, or background context as proof without checking them
+- treat background context as proof without checking it
 - quote loudness or metric numbers as if they were the listening experience
 - overclaim private emotion or artist intent from structure alone
 - pass prompts to an external model unless the operator explicitly asks for that
-- download or process audio unless the operator has appropriate rights or context
+- acquire remote media; the caller supplies a local audio file
 ```
 
 See `examples/agent/` for a minimal project-level instruction file.
@@ -92,10 +90,10 @@ Use the dance lens. I want groove, repetition, build/drop, and bodily use.
 ```
 
 ```text
-Use the meaning lens. I want the human situation carried by sound, lyrics, and arrangement.
+Use the meaning lens. I want the human situation carried by sound and arrangement.
 ```
 
-Available lenses are `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `lyrics-study`, `classical`, and `ritual`.
+Available lenses are `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `classical`, and `ritual`.
 
 ## What a Good Run Leaves Behind
 
@@ -132,7 +130,7 @@ galdr --version
 galdr doctor
 ```
 
-Galdr also needs `ffmpeg` for ordinary audio/video formats.
+Galdr also needs `ffmpeg` for common audio formats.
 
 ```bash
 # macOS
@@ -160,11 +158,10 @@ Use Galdr to analyze ./track.wav. Do not call another model. Assemble the ARC pr
 
 Success means:
 - `galdr --version` works
-- `galdr listen` or `galdr fetch --analyze` creates `analysis/<slug>/`
-- `galdr assemble <slug> --template arc --mode full` creates a prompt
+- `galdr listen` creates `analysis/<slug>/`
+- `galdr assemble <slug> --template arc` creates a prompt
 - the agent's prose names timestamped changes from the trace
 
 Failure usually means one of three things:
 - `ffmpeg` is missing
-- the YouTube downloader needs `galdr update-deps`
 - the agent wrote from song memory instead of walking the stream

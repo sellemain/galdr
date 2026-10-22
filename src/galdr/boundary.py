@@ -324,7 +324,7 @@ def align_candidates_to_sections(
 ) -> dict:
     """Compare acoustic boundary candidates with known section starts.
 
-    Sections usually come from YouTube chapters or timestamped descriptions.
+    Sections may come from operator-supplied timestamps or reviewed annotations.
     Candidate starts and ends are both considered because a chapter marker can
     sit anywhere inside the low-energy gap that separates two sections.
     """

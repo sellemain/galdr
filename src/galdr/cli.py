@@ -7,6 +7,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -21,7 +22,6 @@ import traceback
 from pathlib import Path
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-YT_DLP_UPGRADE_SPEC = "yt-dlp[default,curl-cffi]"
 
 
 def _surface_balance_display(report):
@@ -64,6 +64,16 @@ def _ensure_cache_dirs() -> None:
             os.environ[env_name] = str(fallback)
 
 
+def _default_audio_slug(audio_path: str) -> str:
+    """Derive a safe slug from an arbitrary local filename."""
+    stem = Path(audio_path).stem.strip()
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip("-._")
+    if not slug:
+        # Distinct non-ASCII or punctuation-only filenames must not all overwrite "audio".
+        slug = f"audio-{hashlib.sha256(stem.encode('utf-8')).hexdigest()[:8]}"
+    return _validate_slug(slug)
+
+
 def _validate_slug(slug: str) -> str:
     """Reject slugs that could escape the analysis directory."""
     if not _SLUG_RE.match(slug):
@@ -99,9 +109,9 @@ def _promote_analysis_dir(staging_dir: Path, output_dir: Path) -> None:
 
 
 def _stage_durable_context(output_dir: Path, staging_dir: Path) -> None:
-    """Carry only fetched/annotated context into a successful reanalysis.
+    """Carry existing operator or legacy context into a successful reanalysis.
 
-    context.json is opaque durable input (including frame annotations), not a
+    context.json is opaque durable input, not a
     generated analysis artifact. Copy bytes before promotion so any read/write
     error leaves the previous track directory and completion marker intact.
     """
@@ -228,7 +238,7 @@ def cmd_listen(args):
         print(f"Error: {audio_path} not found")
         sys.exit(1)
 
-    track_name = _validate_slug(args.name or Path(audio_path).stem)
+    track_name = _validate_slug(args.name) if args.name else _default_audio_slug(audio_path)
     analysis_root = Path(args.analysis_dir)
     analysis_root.mkdir(parents=True, exist_ok=True)
     output_dir = analysis_root / track_name
@@ -245,6 +255,7 @@ def cmd_listen(args):
                 {
                     "status": "complete",
                     "track": track_name,
+                    "audio_file": str(Path(args.audio).resolve()),
                     "modules": list(results),
                 },
                 indent=2,
@@ -486,100 +497,10 @@ def cmd_cache(args):
             _validate_slug(args.slug),
             analysis_dir=args.analysis_dir,
             hop_sec=args.hop_sec,
-            allow_download=not args.no_download,
         )
     else:
         state = artifact_state(_validate_slug(args.slug), args.analysis_dir)
     print(json.dumps(state, indent=2))
-
-
-def cmd_fetch(args):
-    """Download audio + context for a track."""
-    from pathlib import Path
-    from .fetch import fetch_track, get_youtube_metadata, slugify, derive_artist_title
-
-    analysis_dir = Path(args.analysis_dir)
-    audio_dir = Path(args.audio_dir)
-
-    # Auto-derive slug / artist / title from YouTube metadata when not provided
-    name = getattr(args, "name", None)
-    artist = getattr(args, "artist", None)
-    title = getattr(args, "title", None)
-
-    if args.url and (not name or not artist or not title):
-        print(f"[fetch] Fetching metadata from YouTube...")
-        try:
-            meta = get_youtube_metadata(
-                args.url,
-                cookies_from_browser=getattr(args, "cookies_from_browser", None),
-            )
-            derived_artist, derived_title = derive_artist_title(meta["title"], meta["uploader"])
-            if not artist:
-                artist = derived_artist
-            if not title:
-                title = derived_title
-            if not name:
-                name = slugify(f"{artist}-{title}")
-            print(f"[fetch] Artist : {artist}")
-            print(f"[fetch] Title  : {title}")
-            print(f"[fetch] Slug   : {name}")
-        except Exception as e:
-            print(f"[fetch] Metadata fetch failed: {e}")
-            print("[fetch] Pass --name, --artist, --title explicitly to continue.")
-            sys.exit(1)
-
-    if not name or not artist or not title:
-        print("[fetch] Error: --name, --artist, and --title are required when no URL is given.")
-        sys.exit(1)
-
-    slug = _validate_slug(name)
-
-    fetch_track(
-        slug=slug,
-        artist=artist,
-        title=title,
-        analysis_dir=analysis_dir,
-        audio_dir=audio_dir,
-        url=args.url,
-        skip_download=args.no_download,
-        skip_wikipedia=args.no_wikipedia,
-        skip_lyrics=args.no_lyrics,
-        wiki_artist=getattr(args, "wiki_artist", None),
-        wiki_song=getattr(args, "wiki_song", None),
-        censor=args.censor,
-        cookies_from_browser=getattr(args, "cookies_from_browser", None),
-    )
-
-    if args.analyze and not args.no_download:
-        audio_path = audio_dir / f"{slug}.mp3"
-        if audio_path.exists():
-            listen_args = type(
-                "args",
-                (),
-                {
-                    "audio": str(audio_path),
-                    "name": slug,
-                    "analysis_dir": args.analysis_dir,
-                    "skip": None,
-                    "only": None,
-                    "no_catalog": False,
-                    "catalog_dir": None,
-                    "hop_sec": args.hop_sec,
-                },
-            )()
-            cmd_listen(listen_args)
-        else:
-            print(
-                f"[fetch] Error: audio not found at {audio_path}; cannot run galdr analysis.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-    # Always print the slug at the end so users know what to pass to assemble
-    print(f"\n{'─' * 50}")
-    print(f"  Slug   : {slug}")
-    print(f"  Next   : galdr assemble {slug} --template arc --mode full")
-    print(f"{'─' * 50}\n")
 
 
 def _write_assembly_outputs(outputs):
@@ -641,7 +562,7 @@ def _write_assembly_outputs(outputs):
 
 
 def cmd_assemble(args):
-    """Assemble a model prompt from context + galdr analysis data."""
+    """Assemble a model prompt from galdr analysis and explicit inputs."""
     from pathlib import Path
     import json
     from .assemble import assemble_prompt_from_disk
@@ -676,13 +597,13 @@ def cmd_assemble(args):
         prompt = assemble_prompt_from_disk(
             slug=_validate_slug(args.slug),
             analysis_dir=analysis_dir,
-            mode=args.mode,
             template=template,
             docs_dir=docs_dir if docs_dir.exists() else None,
             lens=args.lens,
             witness_packet=witness_packet,
             vocal_timing_packet=vocal_timing_packet,
             binding_out=binding,
+            context_file=args.context_file,
         )
         included_witness = witness_packet if binding else None
         outputs = []
@@ -760,43 +681,6 @@ def cmd_packet(args):
         print(rendered)
 
 
-def cmd_frames(args):
-    """Extract and describe video frames (target count, event-anchored + coverage)."""
-    from pathlib import Path
-    from .frames import extract_visual_moments
-
-    if args.target <= 0:
-        print(f"Error: --target must be > 0, got {args.target}", file=sys.stderr)
-        sys.exit(1)
-    if args.anchor_ratio < 0 or args.anchor_ratio > 1:
-        print(
-            f"Error: --anchor-ratio must be between 0 and 1, got {args.anchor_ratio}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    analysis_dir = Path(args.analysis_dir)
-    video_dir = Path(args.video_dir) if args.video_dir else None
-    video_path = Path(args.video) if args.video else None
-
-    try:
-        results = extract_visual_moments(
-            slug=_validate_slug(args.slug),
-            analysis_dir=analysis_dir,
-            video_path=video_path,
-            video_dir=video_dir,
-            url=args.url,
-            target=args.target,
-            anchor_ratio=args.anchor_ratio,
-            dry_run=args.dry_run,
-        )
-        if args.dry_run:
-            print(f"\n[dry-run] {len(results)} frames planned. Pass a video or --url to run.")
-    except (FileNotFoundError, ValueError) as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-
-
 def cmd_catalog(args):
     """Show or rebuild catalog state."""
     from .catalog import CatalogState
@@ -823,20 +707,6 @@ def cmd_catalog(args):
                 print(f"  {name}")
         else:
             print("Catalog is empty")
-
-
-def _package_status(import_name, dist_name=None):
-    """Return a short installed/missing status for an optional Python package."""
-    import importlib.metadata
-    import importlib.util
-
-    if importlib.util.find_spec(import_name) is None:
-        return "missing"
-    try:
-        version = importlib.metadata.version(dist_name or import_name)
-        return f"installed ({version})"
-    except importlib.metadata.PackageNotFoundError:
-        return "installed (version unknown)"
 
 
 def _run_probe(cmd, timeout=10):
@@ -867,27 +737,10 @@ def _tool_status(name, args=("--version",), timeout=10):
     return f"{_run_probe([path, *args], timeout=timeout)} ({path})"
 
 
-def _yt_dlp_version_line():
-    """Return yt-dlp version using the same command path as downloads."""
-    from .fetch import _yt_dlp_base_cmd
-
-    return _run_probe(_yt_dlp_base_cmd() + ["--version"], timeout=10)
-
-
-def _print_yt_dlp_component_versions():
-    """Print yt-dlp and helper component versions after diagnostics/updates."""
-    print(f"yt-dlp → {_yt_dlp_version_line()}")
-    print(f"yt-dlp-ejs → {_package_status('yt_dlp_ejs', 'yt-dlp-ejs')}")
-    print(f"curl_cffi → {_package_status('curl_cffi')}")
-
-
 def cmd_doctor():
-    """Print local runtime diagnostics for fetch/download reliability."""
+    """Print local audio-decoder diagnostics."""
     import importlib.metadata
     import platform
-    import sys
-
-    from .fetch import _yt_dlp_base_cmd
 
     try:
         galdr_version = importlib.metadata.version("galdr")
@@ -898,96 +751,8 @@ def cmd_doctor():
     print("=" * 60)
     print(f"galdr: {galdr_version}")
     print(f"Python: {platform.python_version()} ({sys.executable})")
-    print()
-
-    print("yt-dlp")
-    print("-" * 60)
-    print(f"command: {' '.join(_yt_dlp_base_cmd())}")
-    _print_yt_dlp_component_versions()
-    print()
-
-    print("System media tools")
-    print("-" * 60)
     print(f"ffmpeg: {_tool_status('ffmpeg', ('-version',))}")
     print(f"ffprobe: {_tool_status('ffprobe', ('-version',))}")
-    print()
-
-    print("JavaScript runtimes")
-    print("-" * 60)
-    print(f"deno: {_tool_status('deno')}")
-    print(f"node: {_tool_status('node')}")
-    print(f"phantomjs: {_tool_status('phantomjs')}")
-    print()
-
-    print("Impersonation targets")
-    print("-" * 60)
-    target_cmd = _yt_dlp_base_cmd() + ["--list-impersonate-targets"]
-    import subprocess
-
-    try:
-        result = subprocess.run(target_cmd, capture_output=True, text=True, timeout=15)
-    except subprocess.TimeoutExpired:
-        print("timed out")
-        return
-
-    if result.returncode != 0:
-        text = (result.stderr or result.stdout or "").strip()
-        print(f"failed: {text.splitlines()[0] if text else 'unknown error'}")
-        return
-
-    lines = [
-        line
-        for line in result.stdout.splitlines()
-        if line.strip()
-        and not line.startswith("[info]")
-        and not line.startswith("Client")
-        and not line.startswith("-")
-    ]
-    if not lines:
-        print("none available")
-        return
-    print(f"available: {len(lines)}")
-    for line in lines[:8]:
-        print(f"  {line}")
-    if len(lines) > 8:
-        print(f"  ... {len(lines) - 8} more")
-    print()
-
-
-def cmd_update_deps():
-    """Update yt-dlp in the current Python environment."""
-    import shutil
-    import subprocess
-    import sys
-
-    print(f"Updating {YT_DLP_UPGRADE_SPEC} in current environment...")
-    pip_check = subprocess.run(
-        [sys.executable, "-m", "pip", "--version"],
-        capture_output=True,
-        text=True,
-    )
-    if pip_check.returncode == 0:
-        cmd = [sys.executable, "-m", "pip", "install", "--upgrade", YT_DLP_UPGRADE_SPEC]
-    elif shutil.which("uv"):
-        print("pip is not available in this environment; using uv pip instead.")
-        cmd = ["uv", "pip", "install", "--python", sys.executable, "--upgrade", YT_DLP_UPGRADE_SPEC]
-    else:
-        print(
-            "yt-dlp update failed — pip is unavailable. Run: "
-            f'python -m pip install --upgrade "{YT_DLP_UPGRADE_SPEC}"',
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    result = subprocess.run(cmd, capture_output=False)
-    if result.returncode == 0:
-        _print_yt_dlp_component_versions()
-    else:
-        print(
-            f'yt-dlp update failed — run: python -m pip install --upgrade "{YT_DLP_UPGRADE_SPEC}"',
-            file=sys.stderr,
-        )
-        sys.exit(1)
 
 
 def main():
@@ -1052,88 +817,22 @@ def main():
         help="Reprocess stale artifacts when local audio exists",
     )
     cache_parser.add_argument(
-        "--no-download",
-        action="store_true",
-        help="Do not suggest source redownload for stale artifacts",
-    )
-    cache_parser.add_argument(
         "--hop-sec",
         type=float,
         default=None,
         help="Perception stream sample interval when reprocessing",
     )
 
-    # fetch
-    fetch_parser = subparsers.add_parser("fetch", help="Download audio + context for a track")
-    fetch_parser.add_argument(
-        "url", nargs="?", help="YouTube URL (omit if audio already downloaded)"
-    )
-    fetch_parser.add_argument(
-        "--name", default=None, help="Track slug (auto-derived from YouTube title if omitted)"
-    )
-    fetch_parser.add_argument(
-        "--artist", default=None, help="Artist name for Wikipedia lookup (auto-derived if omitted)"
-    )
-    fetch_parser.add_argument(
-        "--title", default=None, help="Song title for Wikipedia lookup (auto-derived if omitted)"
-    )
-    fetch_parser.add_argument(
-        "--audio-dir",
-        default=_path_default("GALDR_AUDIO_DIR", "audio"),
-        help="Directory for audio files (default: $GALDR_AUDIO_DIR or audio)",
-    )
-    fetch_parser.add_argument(
-        "--analysis-dir",
-        default=_path_default("GALDR_ANALYSIS_DIR", "analysis"),
-        help="Analysis directory root (default: $GALDR_ANALYSIS_DIR or analysis)",
-    )
-    fetch_parser.add_argument(
-        "--analyze", action="store_true", help="Run galdr listen after download"
-    )
-    fetch_parser.add_argument(
-        "--hop-sec",
-        type=float,
-        default=0.5,
-        help="Perception stream sample interval when using --analyze (default: 0.5)",
-    )
-    fetch_parser.add_argument(
-        "--no-download", action="store_true", help="Skip audio download (context only)"
-    )
-    fetch_parser.add_argument(
-        "--cookies-from-browser",
-        metavar="BROWSER[:PROFILE]",
-        help=(
-            "Load YouTube cookies from an installed browser profile via yt-dlp "
-            "(explicit opt-in; for example: chrome or firefox:default-release)"
-        ),
-    )
-    fetch_parser.add_argument("--no-wikipedia", action="store_true", help="Skip Wikipedia fetch")
-    fetch_parser.add_argument("--no-lyrics", action="store_true", help="Skip lyrics/captions")
-    fetch_parser.add_argument(
-        "--wiki-artist", help="Exact Wikipedia article title for artist (overrides auto-lookup)"
-    )
-    fetch_parser.add_argument(
-        "--wiki-song", help="Exact Wikipedia article title for song (overrides auto-lookup)"
-    )
-    fetch_parser.add_argument(
-        "--censor",
-        action="store_true",
-        help="Sanitize explicit lyrics before saving (avoids content filter errors)",
-    )
-
     # assemble
     assemble_parser = subparsers.add_parser(
         "assemble",
-        help="Build a model prompt from context + analysis data",
+        help="Build a model prompt from audio analysis and explicit optional inputs",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="""
 Build a model prompt for a track. Output goes to stdout (pipe to a model or file).
 
-Modes control what context is included:
-  full     Everything available — best default, graceful degradation (DEFAULT)
-  lyrics   galdr metrics + lyrics. Words, no story.
-  context  galdr metrics + background. Story, no words.
-  blind    galdr metrics only. Purest structural experience.
+Galdr includes audio-derived evidence by default. Add supplied context only with
+--context-file PATH; the file must contain a JSON object.
 
 Templates prepend instruction rules to the data block:
   none     Data block only — add your own instructions (DEFAULT)
@@ -1143,26 +842,24 @@ Templates prepend instruction rules to the data block:
   inner-ear Provider-neutral discovery prompt for an audio-capable model
 
 Prompt-family lenses:
-  default       Public lyric/pop/general listening page
+  default       General listening page
   sound         Sound-as-shape page: pressure, density, space, body, motion
   sound-sync    Sparse timed sound commentary; use text-free vocal timing for alignment
   dance         Movement contract: groove, build/drop, repetition, bodily use
   structure     Compact audit/debug witness
   meaning       Human situation carried by sound
-  lyrics-study  Private lyric/music study before public quote reduction
   classical     Instrumental/classical/large-form listening page
   ritual        Private ritual reading: threshold, repeated gesture, listener role
 
 Examples:
-  galdr assemble 7-helvegen                              # full data, no instructions
-  galdr assemble 7-helvegen --template arc               # full listening experience
+  galdr assemble 7-helvegen                              # audio metrics, no instructions
+  galdr assemble 7-helvegen --template arc               # audio-only listening experience
   galdr assemble 7-helvegen --template arc-family --lens default
-  galdr assemble 7-helvegen --mode blind --template arc  # structure only, no context
-  galdr assemble 7-helvegen --mode blind > blind.md && galdr assemble 7-helvegen > full.md
+  galdr assemble 7-helvegen --context-file notes.json --template arc
   galdr assemble 7-helvegen --template inner-ear > inner-ear-prompt.md
   galdr assemble 7-helvegen --template arc --witness-packet inner-ear.json
   galdr assemble 7-helvegen --template arc --witness-packet hearing-stream.json
-  galdr assemble 7-helvegen --lens sound-sync --mode blind --vocal-timing-packet vocal-timing.json
+  galdr assemble 7-helvegen --lens sound-sync --vocal-timing-packet vocal-timing.json
 """,
     )
     assemble_parser.add_argument("slug", help="Track slug (e.g. 7-helvegen)")
@@ -1172,10 +869,8 @@ Examples:
         help="Analysis directory (default: $GALDR_ANALYSIS_DIR or analysis)",
     )
     assemble_parser.add_argument(
-        "--mode",
-        default="full",
-        choices=["full", "lyrics", "context", "blind"],
-        help="What context to include (default: full)",
+        "--context-file",
+        help="Explicit JSON object with caller-supplied metadata, context, or data",
     )
     assemble_parser.add_argument(
         "--template",
@@ -1191,7 +886,6 @@ Examples:
             "dance",
             "structure",
             "meaning",
-            "lyrics-study",
             "classical",
             "ritual",
         ],
@@ -1276,62 +970,10 @@ Examples:
     )
     packet_parser.add_argument("--output", "-o", help="Write packet JSON to file instead of stdout")
 
-    # frames
-    frames_parser = subparsers.add_parser(
-        "frames",
-        help="Extract and describe video frames (target count, event-anchored + coverage)",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="""
-Select a TARGET number of frames from two sources:
-  - Event anchors: structural moments (silences, pattern breaks) scored by importance
-  - Coverage fill: gap-bisection sampling of underrepresented timeline regions
-
-A track with 2 structural events gets the same number of frames as one with 20.
-Requires OPENAI_API_KEY for vision descriptions.
-
-Examples:
-  galdr frames 7-helvegen --url https://youtube.com/watch?v=...   # download + describe
-  galdr frames 7-helvegen                                          # if video/ exists
-  galdr frames 7-helvegen --dry-run                               # show frame plan only
-  galdr frames 7-helvegen --target 8                              # fewer frames
-  galdr frames 7-helvegen --target 20                             # denser coverage
-  galdr frames 7-helvegen --anchor-ratio 0.4                      # more coverage frames
-""",
-    )
-    frames_parser.add_argument("slug", help="Track slug (e.g. 7-helvegen)")
-    frames_parser.add_argument("--url", help="YouTube URL to download video from")
-    frames_parser.add_argument("--video", help="Explicit path to video file")
-    frames_parser.add_argument(
-        "--video-dir", default=None, help="Directory to search/save video files (default: video/)"
-    )
-    frames_parser.add_argument(
-        "--analysis-dir",
-        default=_path_default("GALDR_ANALYSIS_DIR", "analysis"),
-        help="Analysis directory root (default: $GALDR_ANALYSIS_DIR or analysis)",
-    )
-    frames_parser.add_argument(
-        "--target", type=int, default=12, help="Total number of frames to select (default: 12)"
-    )
-    frames_parser.add_argument(
-        "--anchor-ratio",
-        type=float,
-        default=0.6,
-        help="Fraction of frames from structural events (default: 0.6)",
-    )
-    frames_parser.add_argument(
-        "--dry-run", action="store_true", help="Show frame plan without extracting frames"
-    )
-
-    # update-deps
-    subparsers.add_parser(
-        "update-deps",
-        help="Update yt-dlp in the current Python environment",
-    )
-
     # doctor
     subparsers.add_parser(
         "doctor",
-        help="Show local dependency diagnostics for YouTube/audio downloads",
+        help="Show local audio-decoder diagnostics",
     )
 
     # catalog
@@ -1355,8 +997,6 @@ Examples:
 
     if args.command in {"listen", "analyze"}:
         cmd_listen(args)
-    elif args.command == "fetch":
-        cmd_fetch(args)
     elif args.command == "cache":
         cmd_cache(args)
     elif args.command == "assemble":
@@ -1365,12 +1005,8 @@ Examples:
         cmd_inner_ear(args)
     elif args.command == "packet":
         cmd_packet(args)
-    elif args.command == "frames":
-        cmd_frames(args)
     elif args.command == "catalog":
         cmd_catalog(args)
-    elif args.command == "update-deps":
-        cmd_update_deps()
     elif args.command == "doctor":
         cmd_doctor()
     else:

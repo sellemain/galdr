@@ -58,20 +58,16 @@ See [Run Galdr with Docker](DOCKER.md) for the complete storage and permissions 
 
 ## Three Commands
 
-Point galdr at a YouTube URL. The slug is auto-derived from the video title.
+Start with a local audio file. Galdr does not fetch media.
 
 ```bash
-# 1. Fetch audio + context and analyze
-galdr fetch '<youtube-url>' --analyze
-
-# galdr prints the slug at the end:
-#   Slug : my-track
-#   Next : galdr assemble my-track --template arc --mode full
+# 1. Analyze audio
+galdr listen audio/my-track.flac --name my-track
 
 # 2. Assemble a structured prompt
-galdr assemble my-track --template arc --mode full > prompt.txt
+galdr assemble my-track --template arc > prompt.txt
 
-# 3. Send to a model
+# 3. Send the reviewed prompt to a model if desired
 cat prompt.txt | claude
 cat prompt.txt | llm
 ```
@@ -83,58 +79,30 @@ The assembled prompt includes an advisory **perceptual salience guide**. It keep
 For the newer ARC prompt-family shape, select a lens:
 
 ```bash
-galdr assemble my-track --template arc-family --lens default --mode full > prompt.txt
-galdr assemble rhythm-track --template arc-family --lens sound --mode blind > sound-shape.txt
-galdr assemble rhythm-track --lens sound-sync --mode blind --vocal-timing-packet vocal-timing.json > sound-sync.json
-galdr assemble club-track --template arc-family --lens dance --mode blind > dance-reading.txt
-galdr assemble lyric-track --template arc-family --lens meaning --mode full > meaning-reading.txt
-galdr assemble long-form-piece --template arc-family --lens classical --mode blind > prompt.txt
-galdr assemble ritual-track --template arc-family --lens ritual --mode full > ritual-reading.txt
+galdr assemble my-track --template arc-family --lens default > prompt.txt
+galdr assemble rhythm-track --template arc-family --lens sound > sound-shape.txt
+galdr assemble rhythm-track --lens sound-sync --vocal-timing-packet vocal-timing.json > sound-sync.json
+galdr assemble club-track --template arc-family --lens dance > dance-reading.txt
+galdr assemble vocal-track --template arc-family --lens meaning > meaning-reading.txt
+galdr assemble long-form-piece --template arc-family --lens classical > prompt.txt
+galdr assemble ritual-track --template arc-family --lens ritual > ritual-reading.txt
 ```
 
-Available lenses are `default`, `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `lyrics-study`, `classical`, and `ritual`. `sound-sync` uses sound evidence to draft sparse synchronized cue JSON. Use `--mode blind` and, when available, a text-free `galdr.vocal_timing.v1` packet so vocal windows can sharpen alignment without sending lyric words into the prompt. If `--lens` is supplied without `--template`, galdr uses `arc-family`.
+Available lenses are `default`, `sound`, `sound-sync`, `dance`, `structure`, `meaning`, `classical`, and `ritual`. `sound-sync` uses sound evidence to draft sparse synchronized cue JSON. When available, add a text-free `galdr.vocal_timing.v1` packet so vocal windows can sharpen alignment without sending lyric words into the prompt. If `--lens` is supplied without `--template`, galdr uses `arc-family`.
 
-For a 5-minute track, `fetch --analyze` takes 60–90 seconds.
-
-**If YouTube blocks the download** (rate limit, JS challenge, JS runtime missing), run:
-
-```bash
-galdr doctor
-galdr update-deps
-```
-
-`galdr doctor` shows the active Python environment, yt-dlp version, ffmpeg, JavaScript runtime, and impersonation support. `galdr update-deps` upgrades `yt-dlp[default,curl-cffi]` in that same Python environment.
-
-For a source that requires an authenticated YouTube session, explicitly opt in to
-an installed browser profile:
-
-```bash
-galdr fetch '<youtube-url>' --cookies-from-browser chrome --analyze
-```
-
-The value is passed to yt-dlp for metadata, audio, and caption requests. Profile
-selection follows yt-dlp syntax, such as `chrome:Profile 1`. Galdr never reads
-browser cookies unless this flag is supplied.
-
-If captions fail but audio succeeds, analysis can still continue. If audio cannot be downloaded, `galdr fetch --analyze` fails: the music is the analysis surface, while lyrics and Wikipedia context are optional context. To intentionally fetch context without audio analysis, use `--no-download`:
-
-```bash
-galdr fetch '<youtube-url>' --no-download --name my-track --artist "Artist Name" --title "Track Title"
-```
-
-Genius, YouTube Music timed lyrics, and YouTube autocaptions are useful but not exhaustive. For release-quality listening prose, manually verify lyrics when the words appear central or when galdr reports no lyrics for an obviously vocal track.
+For common local formats, `galdr doctor` checks ffmpeg and ffprobe. A missing or unreadable audio file fails analysis; no remote download fallback is attempted.
 
 ---
 
 ## Local Files
 
-If you have an audio file already:
+Galdr accepts local audio files:
 
 > The analysis command is `galdr listen`, not `galdr analyze`.
 
 ```bash
 galdr listen track.wav --name my-track
-galdr assemble my-track --template arc --mode full | claude
+galdr assemble my-track --template arc | claude
 ```
 
 Galdr accepts WAV, MP3, FLAC, OGG, M4A, and AIFF via ffmpeg. For freely-licensed recordings: [Free Music Archive](https://freemusicarchive.org), [Internet Archive](https://archive.org/details/audio), [Musopen](https://musopen.org).
@@ -160,7 +128,7 @@ Useful extras if you want a richer read:
 - `*_melody_stream.json`
 - `*_overtone_stream.json`
 - `*_report.json`
-- `galdr assemble <slug> --mode blind`
+- `galdr assemble <slug>`
 
 ### Correct reading order
 
@@ -193,7 +161,7 @@ jq '.stream[0:10]' analysis/my-track/my-track_stream.json
 sed -n '1,220p' docs/PERCEPTION-MODEL.md
 
 # 4. Optional: build a compact structural packet
-galdr assemble my-track --mode blind > prompt.txt
+galdr assemble my-track > prompt.txt
 ```
 
 ### Suggested instruction for another AI
@@ -225,7 +193,7 @@ galdr assemble my-track --template arc-family --lens structure
 galdr assemble my-track --template arc-family --lens dance
 ```
 
-Local indexing still happens during `listen` so later operator tooling can list analyzed tracks, but the main product loop is one track at a time: fetch → listen → assemble/packet.
+Local indexing still happens during `listen` so later operator tooling can list analyzed tracks, but the main product loop is one track at a time: supply a local file → listen → assemble/packet.
 
 ---
 

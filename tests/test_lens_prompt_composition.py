@@ -24,56 +24,47 @@ def minimal_analysis():
 
 
 def test_meaning_is_a_standalone_prompt_contract():
-    prompt = assemble_prompt(minimal_analysis(), mode="full", lens="meaning")
-
-    assert "# Meaning Lens" in prompt
+    prompt = assemble_prompt(minimal_analysis(), lens="meaning")
+    assert "# Meaning lens" in prompt
     assert "# ARC Prompt Family Base" not in prompt
-    assert "post-listen interpretation, not a chronological companion page" in prompt
-    assert "Do **not** walk the song in time order" in prompt
-    assert "Do not include timestamps" in prompt
+    assert "post-listen reading" in prompt
     assert "one governing claim" in prompt
+    assert "do not infer a lyrical argument" in prompt
     assert "## Galdr Analysis" in prompt
 
 
 def test_structure_is_a_standalone_prompt_contract():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="structure")
-
-    assert "# Structure Lens" in prompt
+    prompt = assemble_prompt(minimal_analysis(), lens="structure")
+    assert "# Structure lens" in prompt
     assert "# ARC Prompt Family Base" not in prompt
-    assert "Headings and bullets are explicitly allowed here" in prompt
-    assert "This map is not continuous Arc prose" in prompt
-    assert "Every section heading must begin with a source-bound timestamp or range" in prompt
-    assert "do not emit an untimestamped section heading" in prompt
-    assert "hearing-stream evidence may suggest or confirm an entrance" in prompt
-    assert "sampled timestamps are neighborhoods rather than automatic onsets" in prompt
-    assert "do not use headings or bullets" not in prompt
+    assert "approximate time span" in prompt
+    assert "text-free vocal windows constrain presence only" in prompt
     assert "## Galdr Analysis" in prompt
 
 
 def test_read_along_lenses_still_use_the_family_base():
     for lens in ("default", "sound", "dance", "classical", "ritual"):
-        prompt = assemble_prompt(minimal_analysis(), mode="blind", lens=lens)
+        prompt = assemble_prompt(minimal_analysis(), lens=lens)
         assert "# ARC Prompt Family Base" in prompt
 
 
-def test_broad_lenses_reject_reusable_band_keeps_contrast():
+def test_broad_lenses_are_audio_grounded():
     for lens in ("default", "sound", "structure", "meaning"):
-        prompt = assemble_prompt(minimal_analysis(), mode="blind", lens=lens)
-        assert "generic ensemble-stability" in prompt
-        assert "*keep*, *hold*, or *carry*" in prompt
-        assert "floor, road, ground, pulse, frame, or motion" in prompt
+        prompt = assemble_prompt(minimal_analysis(), lens=lens)
+        assert "audio" in prompt.lower()
+        assert "## Galdr Analysis" in prompt
 
 
 def test_read_along_lenses_require_a_final_specificity_pass():
     for lens in ("default", "sound"):
-        prompt = assemble_prompt(minimal_analysis(), mode="blind", lens=lens)
+        prompt = assemble_prompt(minimal_analysis(), lens=lens)
         assert "Search the draft for generic ensemble-stability constructions" in prompt
         assert "delete the sentence instead of merely swapping synonyms" in prompt
 
 
 def test_read_along_lenses_vary_response_shape_without_a_quota():
     for lens in ("default", "sound"):
-        prompt = assemble_prompt(minimal_analysis(), mode="blind", lens=lens)
+        prompt = assemble_prompt(minimal_analysis(), lens=lens)
         assert "One observation may need one plain sentence" in prompt
         assert "A real unfolding may earn three or more" in prompt
         assert "not a sequence or quota" in prompt
@@ -81,27 +72,22 @@ def test_read_along_lenses_vary_response_shape_without_a_quota():
         assert "synonym replacement alone is not variety" in prompt
 
 
-def test_lyric_relationship_is_selective_not_a_required_template():
-    prompt = assemble_prompt(minimal_analysis(), mode="full", lens="default")
-
-    assert "Most lyric passages do not need one" in prompt
-    assert "already musical evidence" in prompt
-    assert "the prose must not imply that the band was expected to react" in prompt
-    assert "Never append an unchanged-band clause" in prompt
-    assert "return only when its audible function changes" in prompt
+def test_default_lens_uses_vocal_sound_without_lyric_pipeline():
+    prompt = assemble_prompt(minimal_analysis(), lens="default")
+    assert "vocal turns" in prompt
+    assert "Vocal / Music Relationship" in prompt
+    assert "Do not infer exact words" in prompt
 
 
-def test_meaning_varies_argument_shape_without_forcing_length():
-    prompt = assemble_prompt(minimal_analysis(), mode="full", lens="meaning")
-
-    assert "One thought may stand in one plain sentence" in prompt
-    assert "a layered reading may earn three or more" in prompt
-    assert "These are options, not a quota" in prompt
-    assert "same internal argument pattern" in prompt
+def test_meaning_limits_semantic_claims_to_audio_and_supplied_context():
+    prompt = assemble_prompt(minimal_analysis(), lens="meaning")
+    assert "Manually supplied, sourced context may sharpen the claim" in prompt
+    assert "do not let it replace the recording" in prompt
+    assert "do not infer a lyrical argument" in prompt
 
 
 def test_sound_sync_is_standalone_timed_audio_only_contract():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="sound-sync")
+    prompt = assemble_prompt(minimal_analysis(), lens="sound-sync")
 
     assert "# Sound Sync Lens" in prompt
     assert "# ARC Prompt Family Base" not in prompt
@@ -150,9 +136,7 @@ def test_vocal_timing_packet_exposes_geometry_without_lyric_text():
         ],
     }
 
-    prompt = assemble_prompt(
-        minimal_analysis(), mode="blind", lens="sound-sync", vocal_timing_packet=packet
-    )
+    prompt = assemble_prompt(minimal_analysis(), lens="sound-sync", vocal_timing_packet=packet)
 
     assert "## Vocal activity windows (lyric text withheld)" in prompt
     assert "0:45.160–0:51.160" in prompt
@@ -176,7 +160,7 @@ def test_vocal_timing_packet_rejects_text_fields():
     }
 
     try:
-        assemble_prompt(minimal_analysis(), mode="blind", vocal_timing_packet=packet)
+        assemble_prompt(minimal_analysis(), vocal_timing_packet=packet)
     except ValueError as exc:
         assert "unsupported fields: text" in str(exc)
     else:
@@ -184,7 +168,7 @@ def test_vocal_timing_packet_rejects_text_fields():
 
 
 def test_classical_suppresses_unearned_groove_language():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="classical")
+    prompt = assemble_prompt(minimal_analysis(), lens="classical")
 
     assert "Prefer phrase, register, voicing, articulation" in prompt
     assert "repeated figuration is not automatically a groove" in prompt
@@ -196,7 +180,7 @@ def test_classical_suppresses_unearned_groove_language():
 
 
 def test_ritual_has_one_public_output_contract():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="ritual")
+    prompt = assemble_prompt(minimal_analysis(), lens="ritual")
 
     assert "Write a public ritual reading" in prompt
     assert "Build the exploratory ritual analysis privately" in prompt
@@ -208,59 +192,37 @@ def test_ritual_has_one_public_output_contract():
 
 
 def test_default_arc_requires_sparse_musical_time_anchors():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="default")
+    prompt = assemble_prompt(minimal_analysis(), lens="default")
 
     assert "include 2–4 natural inline timestamps" in prompt
     assert "Attach each clock to the audible event that earns it" in prompt
     assert "do not use timestamps as paragraph furniture" in prompt
 
 
-def test_family_public_hygiene_carries_quote_metric_and_intent_guards():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="default")
-
-    assert "never publish `/` as a lyric line separator" in prompt
-    assert "format every exact lyric fragment with italics alone" in prompt
-    assert "do not wrap italic lyric fragments in quotation marks" in prompt
-    assert "leave paraphrases in ordinary unquoted prose" in prompt
+def test_family_public_hygiene_carries_metric_and_intent_guards():
+    prompt = assemble_prompt(minimal_analysis(), lens="default")
     assert "Named Galdr concepts are part of the listening vocabulary" in prompt
     assert "A numeric score, metric-family name, snake-case event label" in prompt
-    assert "motor hold" in prompt
-    assert "Repetition is the failure, not use" in prompt
     assert "without inventing intention" in prompt
     assert "require supplied, track-specific evidence of intent" in prompt
     assert "Treat dramatic transition language as an evidence claim" in prompt
-    assert "both an abrupt audible boundary and a large local contrast" in prompt
-    assert "general swell or thicker texture does not prove" in prompt
-    assert "This is a proof threshold, not a ban" in prompt
 
 
-def test_default_lens_carries_quote_ceiling_and_ending_choices():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="default")
-
-    assert "hard ceiling of four quote spans or 35 quoted words" in prompt
+def test_default_lens_carries_timing_and_ending_choices():
+    prompt = assemble_prompt(minimal_analysis(), lens="default")
+    assert "2–4 natural inline timestamps" in prompt
     assert "no added closer because the final musical sentence already finished the page" in prompt
-    assert 'Do not automatically append a "what remains,"' in prompt
+    assert "quote spans" not in prompt
 
 
-def test_standalone_structure_carries_intent_metric_and_quote_guards():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="structure")
-
-    assert "without inventing authorial intent" in prompt
-    assert "require supplied, track-specific evidence of intent" in prompt
-    assert "Named Galdr concepts such as motor hold" in prompt
-    assert "Do not copy snake-case event labels" in prompt
-    assert "never publish `/` as a lyric line separator" in prompt
-    assert "Treat dramatic transition language as an evidence claim" in prompt
-    assert "both an abrupt audible boundary and a large local contrast" in prompt
-    assert "This is a proof threshold, not a ban" in prompt
+def test_standalone_structure_carries_boundary_guards():
+    prompt = assemble_prompt(minimal_analysis(), lens="structure")
+    assert "Do not infer verse, chorus, or exact vocal-line starts" in prompt
+    assert "Keep timing uncertainty visible" in prompt
+    assert "approximate time span" in prompt
 
 
-def test_standalone_meaning_carries_public_quote_formatting():
-    prompt = assemble_prompt(minimal_analysis(), mode="blind", lens="meaning")
-
-    assert "Format every exact lyric fragment with italics alone" in prompt
-    assert "Leave paraphrases unquoted" in prompt
-    assert "never publish `/` as a line separator" in prompt
-    assert "Scale musical intensity language the same way" in prompt
-    assert "require an abrupt audible boundary plus a large local contrast" in prompt
-    assert "This is a proof threshold, not a ban" in prompt
+def test_standalone_meaning_rejects_lyric_inference():
+    prompt = assemble_prompt(minimal_analysis(), lens="meaning")
+    assert "Galdr does not supply lyrics or verified words" in prompt
+    assert "do not infer a lyrical argument or quote words from memory" in prompt
